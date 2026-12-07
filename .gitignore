@@ -1,0 +1,25 @@
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+*.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Third-party art payloads (~800 MB) stay out of git; only their .meta files are tracked.
+# Restore them with: python Tools/ThirdPartyAssets/fetch_third_party.py
+/Assets/ThirdParty/**/*.fbx
+/Assets/ThirdParty/**/*.tga
+/Assets/ThirdParty/**/*.png
+/Assets/ThirdParty/**/*.jpg
+/Assets/ThirdParty/**/*.exr
