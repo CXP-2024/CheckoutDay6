@@ -68,8 +68,23 @@ namespace CheckoutDay6
             return Input.GetKeyDown(KeyCode.C) || Input.GetKeyDown(KeyCode.LeftControl);
         }
 
+        private static int _interactConsumedFrame = -1;
+        private static int _interactSimulatedFrame = -1;
+
+        /// <summary>
+        /// Marks this frame's E press as used. Several components poll the key in the same
+        /// frame; without this, closing a note would immediately reopen it (the crosshair is
+        /// still on it), and climbing into a wardrobe could throw the player straight back out.
+        /// </summary>
+        public static void ConsumeInteract() => _interactConsumedFrame = Time.frameCount;
+
+        /// <summary>Self-test hook: behave as if E were pressed during the whole next frame.</summary>
+        public static void SimulateInteractNextFrame() => _interactSimulatedFrame = Time.frameCount + 1;
+
         public static bool GetInteractPressed()
         {
+            if (_interactConsumedFrame == Time.frameCount) return false;
+            if (_interactSimulatedFrame == Time.frameCount) return true;
             if (Suppressed) return default;
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;

@@ -105,7 +105,11 @@ namespace CheckoutDay6
 
             if (IsHiding)
             {
-                if (GameInput.GetInteractPressed()) ExitHiding();
+                if (GameInput.GetInteractPressed())
+                {
+                    GameInput.ConsumeInteract();
+                    ExitHiding();
+                }
                 return;
             }
 

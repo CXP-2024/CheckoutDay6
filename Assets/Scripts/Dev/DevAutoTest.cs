@@ -351,12 +351,59 @@ namespace CheckoutDay6
                     Check("looking at " + look.what + " shows a prompt", interactor.CurrentTarget != null && interactor.PrimaryPrompt.Length > 0,
                         interactor.PrimaryPrompt);
                 }
-                foreach (var n in FindObjectsByType<NoteInteractable>(FindObjectsSortMode.None))
-                    if (n.NoteId == "warning") { n.Interact(_player); break; }
-                yield return null;
-                yield return null;
+                // The E key itself, pressed for exactly one frame, the way a person presses it.
+                // Every component that polls the key sees the same press, so this is where
+                // "closed and instantly reopened" bugs show up.
+                IEnumerator PressE()
+                {
+                    GameInput.SimulateInteractNextFrame();
+                    yield return null;
+                    yield return null;
+                    yield return null;
+                }
+                IEnumerator Face(Vector3 stand, Vector3 target)
+                {
+                    _player.TeleportTo(new Vector3(stand.x, 0.02f, stand.z), Quaternion.identity);
+                    yield return null;
+                    Vector3 from = _player.PlayerCamera.transform.position;
+                    Vector3 to = target - from;
+                    _player.SetLook(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg);
+                    yield return null;
+                    yield return null;
+                }
+
+                var dorm = dormDoor.GetComponent<DoorInteractable>();
+                yield return Face(looks[1].stand, looks[1].target);
+                yield return PressE();
+                Check("E opens the door", dorm.IsOpen);
+                yield return new WaitForSeconds(1.2f);
+                yield return Face(looks[1].stand, dorm.transform.position + dorm.transform.right * -0.2f + Vector3.up * 1.3f);
+                bool aimedAtOpenDoor = interactor.CurrentTarget != null;
+                if (aimedAtOpenDoor)
+                {
+                    yield return PressE();
+                    Check("E closes it again", !dorm.IsOpen);
+                }
+                else
+                {
+                    dorm.Toggle(_player.gameObject, true);
+                    Note("open door leaf was not under the crosshair; closed it directly");
+                }
+
+                var wardrobeSpot = dormWardrobe.GetComponent<HidingSpot>();
+                yield return Face(looks[2].stand, looks[2].target);
+                yield return PressE();
+                Check("E hides the player and they stay hidden", _player.IsHiding && _player.CurrentHidingSpot == wardrobeSpot);
+                yield return PressE();
+                Check("E leaves the hiding spot and they stay out", !_player.IsHiding);
+
+                yield return Face(looks[0].stand, looks[0].target);
+                yield return PressE();
+                Check("E picks up the note", _gm.IsReadingNote);
                 Check("reading pauses time", _gm.IsReadingNote && Time.timeScale == 0f);
-                _gm.CloseNote();
+                yield return PressE();
+                Check("E puts the note down and it stays down", !_gm.IsReadingNote && Time.timeScale == 1f);
+                if (_gm.IsReadingNote) _gm.CloseNote();
                 Check("the warning note starts the key objective", _gm.Stage == NightStage.FindKey, _gm.Stage.ToString());
 
                 DoorInteractable archive = null;

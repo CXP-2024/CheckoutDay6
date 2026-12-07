@@ -40,7 +40,10 @@ namespace CheckoutDay6
             ScanTarget();
 
             if (CurrentTarget != null && GameInput.GetInteractPressed())
+            {
+                GameInput.ConsumeInteract();
                 CurrentTarget.Interact(_player);
+            }
         }
 
         private void ScanTarget()

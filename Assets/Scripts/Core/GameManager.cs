@@ -156,7 +156,10 @@ namespace CheckoutDay6
             {
                 if (Time.frameCount > _noteOpenedFrame &&
                     (GameInput.GetInteractPressed() || GameInput.GetPausePressed()))
+                {
+                    GameInput.ConsumeInteract();
                     CloseNote();
+                }
                 return;
             }
 
