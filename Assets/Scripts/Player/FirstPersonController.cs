@@ -52,6 +52,7 @@ namespace CheckoutDay6
         public Vector3 Velocity => _cc != null && _cc.enabled ? _cc.velocity : Vector3.zero;
 
         private CharacterController _cc;
+        private float _flashlightFull;
         private float _pitch;
         private float _verticalVelocity;
         private float _stepTimer;
@@ -78,6 +79,7 @@ namespace CheckoutDay6
             _cc = GetComponent<CharacterController>();
             if (PlayerCamera == null) PlayerCamera = GetComponentInChildren<Camera>();
             if (Flashlight == null && PlayerCamera != null) Flashlight = PlayerCamera.GetComponentInChildren<Light>();
+            if (Flashlight != null) _flashlightFull = Flashlight.intensity;
         }
 
         private void Start()
@@ -89,6 +91,8 @@ namespace CheckoutDay6
         {
             if (LastDamageFlash > 0f)
                 LastDamageFlash = Mathf.Max(0f, LastDamageFlash - Time.deltaTime * 1.6f);
+
+            UpdateFlashlightLevel();
 
             var gm = GameManager.Instance;
             if (gm != null && gm.InputBlocked) return;
@@ -211,6 +215,22 @@ namespace CheckoutDay6
                 SoundEmitter.Emit(transform.position, radius, SoundCategory.PlayerFootstep, gameObject);
                 GameAudio.Instance?.PlayFootstep(transform.position, IsSprinting, IsCrouching);
             }
+        }
+
+        /// <summary>
+        /// A torch bright enough to light the end of a corridor burns out anything held a metre
+        /// from it. Dim it by distance to whatever is in the middle of the beam, the way eyes
+        /// adjust, so a shelf or a sheet of paper up close stays readable.
+        /// </summary>
+        private void UpdateFlashlightLevel()
+        {
+            if (Flashlight == null || !Flashlight.enabled || PlayerCamera == null || _flashlightFull <= 0f) return;
+            const float fullAt = 4.5f;
+            Transform cam = PlayerCamera.transform;
+            float d = Physics.SphereCast(cam.position, 0.12f, cam.forward, out var hit, fullAt, 1, QueryTriggerInteraction.Ignore)
+                ? hit.distance + 0.12f : fullAt;
+            float level = Mathf.Clamp((d * d) / (fullAt * fullAt), 0.06f, 1f);
+            Flashlight.intensity = Mathf.Lerp(Flashlight.intensity, _flashlightFull * level, Time.unscaledDeltaTime * 7f);
         }
 
         public void SetFlashlight(bool on)

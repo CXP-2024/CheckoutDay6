@@ -635,7 +635,30 @@ namespace CheckoutDay6.Editor
         private static void FurnishLinen()
         {
             float[] xs = { -4.3f, -3.1f, -1.9f };
-            foreach (float x in xs) SliceKit.Prop("steel_frame_shelves_01", _props, new Vector3(x, 0f, -2.62f), 0f);
+            GameObject keyShelf = null;
+            foreach (float x in xs)
+            {
+                var shelf = SliceKit.Prop("steel_frame_shelves_01", _props, new Vector3(x, 0f, -2.62f), 0f);
+                if (keyShelf == null) keyShelf = shelf;
+            }
+            // Where the boards really are: cluster the heights of the model's upward-facing vertices.
+            var levels = new SortedSet<int>();
+            foreach (var mf in keyShelf.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = mf.sharedMesh;
+                var vs = mesh.vertices;
+                var ns = mesh.normals;
+                for (int i = 0; i < vs.Length; i++)
+                {
+                    if (mf.transform.TransformDirection(ns[i]).y < 0.9f) continue;
+                    levels.Add(Mathf.RoundToInt(mf.transform.TransformPoint(vs[i]).y * 100f));
+                }
+            }
+            Report.AppendLine("shelf upward faces at (cm): " + string.Join(", ", levels));
+            // Top of the board nearest waist height, and of the one below it. Things placed on a
+            // shelf must sit on these, not on a guessed height: the key was once buried in the wood.
+            float boardHigh = levels.Where(l => l >= 100 && l <= 125).DefaultIfEmpty(115).Max() / 100f + 0.005f;
+            float boardLow = levels.Where(l => l >= 50 && l <= 75).DefaultIfEmpty(64).Max() / 100f + 0.005f;
             SliceKit.Prop("steel_frame_shelves_01", _props, new Vector3(-4.62f, 0f, -0.6f), 90f);
             SliceKit.Prop("steel_frame_shelves_01", _props, new Vector3(-4.62f, 0f, 0.7f), 90f);
             SliceKit.Prop("drawer_cabinet", _props, new Vector3(-0.38f, 0f, -1.4f), -90f);
@@ -646,22 +669,27 @@ namespace CheckoutDay6.Editor
             // Folded sheets on the shelf boards (measured from the model: boards every ~0.5 m).
             foreach (float x in xs)
             {
-                LinenStack(new Vector3(x - 0.2f, 0.63f, -2.62f), 0f, 3);
-                LinenStack(new Vector3(x + 0.22f, 1.13f, -2.62f), 4f, 2);
+                LinenStack(new Vector3(x - 0.2f, boardLow, -2.62f), 0f, 3);
+                LinenStack(new Vector3(x + 0.22f, boardHigh, -2.62f), 4f, 2);
             }
-            LinenStack(new Vector3(-4.62f, 0.63f, -0.6f), 90f, 4);
-            LinenStack(new Vector3(-4.62f, 1.13f, 0.7f), 90f, 3);
+            LinenStack(new Vector3(-4.62f, boardLow, -0.6f), 90f, 4);
+            LinenStack(new Vector3(-4.62f, boardHigh, 0.7f), 90f, 3);
 
             // The hidden key: far shelf, half under a sheet.
             var key = new GameObject("Pickup_ServiceKey").transform;
             key.SetParent(_props, false);
             // At the front edge of the board: the shelf unit has one box collider around all of it,
             // so the key's own collider has to stick out of that box to be reachable.
-            key.position = new Vector3(-4.42f, 1.135f, -2.43f);
+            key.position = new Vector3(-4.46f, boardHigh, -2.43f);
             key.rotation = Quaternion.Euler(0f, 15f, 0f);
-            SliceKit.Piece("Shaft", key, new Vector3(0.03f, 0.003f, 0f), new Vector3(0.06f, 0.006f, 0.008f), _brass);
-            SliceKit.Piece("Bow", key, new Vector3(-0.012f, 0.003f, 0f), new Vector3(0.028f, 0.006f, 0.028f), _brass);
-            SliceKit.Piece("Tag", key, new Vector3(-0.05f, 0.002f, 0.012f), new Vector3(0.045f, 0.004f, 0.03f), _paper);
+            SliceKit.Piece("Shaft", key, new Vector3(0.035f, 0.004f, 0f), new Vector3(0.07f, 0.008f, 0.01f), _brass);
+            SliceKit.Piece("Bit", key, new Vector3(0.062f, 0.004f, 0.01f), new Vector3(0.016f, 0.008f, 0.014f), _brass);
+            SliceKit.Piece("Bow", key, new Vector3(-0.014f, 0.004f, 0f), new Vector3(0.034f, 0.008f, 0.034f), _brass);
+            // A paper tag big enough to catch the torch from across the room.
+            SliceKit.Piece("Tag", key, new Vector3(-0.075f, 0.003f, 0.02f), new Vector3(0.085f, 0.004f, 0.05f), _paper);
+            // The sheet it was hidden under, pulled half aside.
+            var sheet = SliceKit.Piece("Sheet", key, new Vector3(0.1f, 0.02f, -0.12f), new Vector3(0.36f, 0.04f, 0.26f), _fabricWhite);
+            sheet.transform.localRotation = Quaternion.Euler(0f, -12f, 0f);
             var kb = key.gameObject.AddComponent<BoxCollider>();
             kb.size = new Vector3(0.24f, 0.12f, 0.3f);
             kb.center = new Vector3(0f, 0.04f, 0.02f);
@@ -950,6 +978,7 @@ namespace CheckoutDay6.Editor
             View("12_Corridor_South_F", -6.2f, -4.1f, 90f, 2f);
             View("13_Inspector_F", 2.6f, 4.1f, 90f, 0f);
             View("14_Dorm_Door", -4.8f, -6.6f, 0f, 2f);
+            View("15_Key_Shelf_F", -4.2f, -1.55f, 195f, 24f);
         }
 
         private static void Mark(string name, float x, float z)

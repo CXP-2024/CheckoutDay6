@@ -124,7 +124,11 @@ namespace CheckoutDay6
             }
             else
             {
-                Say("", "你又回到了宿舍。外面的脚步声还在。", 3.5f, 1.5f);
+                // Say what was kept, so nobody goes looking for something already in their pocket.
+                string kept = HasSealNotice ? "封楼通知还在口袋里。"
+                    : HasServiceKey ? "档案室的钥匙还在口袋里。"
+                    : "外面的脚步声还在。";
+                Say("", "你又回到了宿舍。" + kept, 4f, 1.5f);
             }
         }
 
