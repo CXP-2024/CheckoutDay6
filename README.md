@@ -1,13 +1,14 @@
 # 《第六日退房》— 第四夜切片（`CheckoutDay6`）
 
-Unity 6（`6000.5.7f1`）+ URP 的第一人称潜行恐怖游戏。当前版本是**一个夜晚的可玩切片**：一层客房楼、一个持枪检查员、一条完整的夜间目标线。设计基准见上级目录的 `第六日退房_Proposal_v2.md`。
+Unity 6（`6000.5.7f1`）+ URP 的第一人称潜行恐怖游戏。当前版本是**一个夜晚的可玩切片**：一层客房楼、一个持枪检查员、一条完整的夜间目标线。设计基准是《第六日退房》Proposal v2（设计文档不在本仓库里）。
 
 ## 1. 怎么跑
 
 **直接玩打包好的版本**：运行 `Builds/NightSlice/CheckoutDay6.exe`。
 
-**在 Unity 里打开**：
+**在 Unity 里打开**（需要 Unity `6000.5.7f1`）：
 
+0. 克隆：`git clone https://github.com/CXP-2024/CheckoutDay6.git`
 1. 克隆后先恢复第三方素材（模型、贴图不进 git，见 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)）：`python Tools/ThirdPartyAssets/fetch_third_party.py`
 2. 用 Unity Hub 打开本目录，打开 `Assets/Scenes/NightSlice.unity`，点 Play。
 
