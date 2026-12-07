@@ -22,7 +22,8 @@ namespace CheckoutDay6
         private Text _status;
         private Text _controls;
         private Image _ringBack, _ringFill;
-        private Image _damage, _hideTop, _hideBottom;
+        private Image _damage, _hideTop, _hideBottom, _hideDark;
+        private bool _hideInCrate;
         private Image _fade;
         private Text _titleA, _titleB;
         private GameObject _notePanel;
@@ -67,6 +68,8 @@ namespace CheckoutDay6
             // Screen-edge effects sit under everything else.
             _damage = MakeImage(root, "Damage", MakeVignette(new Color(0.55f, 0.02f, 0.02f)), Color.white);
             Stretch(_damage.rectTransform);
+            _hideDark = MakeImage(root, "HideDark", MakeVignette(Color.black), Color.white);
+            Stretch(_hideDark.rectTransform);
             _hideTop = MakeImage(root, "HideTop", null, Color.black);
             _hideBottom = MakeImage(root, "HideBottom", null, Color.black);
             Anchor(_hideTop.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 0f));
@@ -268,6 +271,8 @@ namespace CheckoutDay6
             }
             else
             {
+                // Clear the text too: the speaker tag carries its own alpha and would linger.
+                _subtitle.text = "";
                 SetAlpha(_subtitle, 0f);
             }
 
@@ -297,9 +302,13 @@ namespace CheckoutDay6
             float pulse = hurt > 0.4f ? 0.12f * Mathf.Sin(Time.unscaledTime * 4.5f) : 0f;
             SetAlpha(_damage, Mathf.Clamp01(hurt * 0.75f + pulse * hurt + Player.LastDamageFlash * 0.8f));
 
-            // Hiding: the view narrows to a slit.
+            // Hiding. In a wardrobe the louvred doors do the work and the screen only darkens at
+            // the edges; in a crate there is nothing to look through but one gap between boards.
+            if (Player.IsHiding && Player.CurrentHidingSpot != null)
+                _hideInCrate = Player.CurrentHidingSpot.SpotType == HidingType.WoodenCrate;
             _hideAmount = Mathf.MoveTowards(_hideAmount, Player.IsHiding ? 1f : 0f, dt * 4f);
-            float bar = _hideAmount * 400f;
+            SetAlpha(_hideDark, _hideAmount * (_hideInCrate ? 0.9f : 0.8f));
+            float bar = _hideAmount * (_hideInCrate ? 455f : 0f);
             _hideTop.rectTransform.sizeDelta = new Vector2(0f, bar);
             _hideBottom.rectTransform.sizeDelta = new Vector2(0f, bar);
 

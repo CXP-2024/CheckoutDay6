@@ -394,8 +394,17 @@ namespace CheckoutDay6
                 yield return Face(looks[2].stand, looks[2].target);
                 yield return PressE();
                 Check("E hides the player and they stay hidden", _player.IsHiding && _player.CurrentHidingSpot == wardrobeSpot);
+                yield return new WaitForSecondsRealtime(0.9f);
+                Check("the player ends up inside the wardrobe", Vector3.Distance(_player.transform.position, wardrobeSpot.HidePoint.position) < 0.05f && !_player.IsGliding);
+                ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_inside_wardrobe.png"));
+                yield return null;
+                yield return null;
                 yield return PressE();
                 Check("E leaves the hiding spot and they stay out", !_player.IsHiding);
+                yield return new WaitForSecondsRealtime(0.6f);
+                Check("the player is standing in front of it again and can move",
+                    Vector3.Distance(_player.transform.position, wardrobeSpot.ExitPoint.position) < 0.2f && !_player.IsGliding &&
+                    _player.GetComponent<CharacterController>().enabled);
 
                 yield return Face(looks[0].stand, looks[0].target);
                 yield return PressE();

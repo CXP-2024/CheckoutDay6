@@ -62,6 +62,16 @@ namespace CheckoutDay6
         private Vector3 _savedPreHidePos;
         private Quaternion _savedPreHideRot;
 
+        // Short camera move used when climbing into or out of a hiding spot.
+        private const float GlideTime = 0.32f;
+        private float _glideT = 1f;
+        private Vector3 _glideFromPos, _glideToPos;
+        private Quaternion _glideFromRot, _glideToRot, _glideFromCamRot;
+        private float _glideFromCamY, _glideToCamY;
+        private bool _glideEnablesController;
+
+        public bool IsGliding => _glideT < 1f;
+
         /// <summary>How easy the player is to see: 0 hidden, 1 standing in the open.</summary>
         public float CurrentVisibilityMultiplier
         {
@@ -93,6 +103,7 @@ namespace CheckoutDay6
                 LastDamageFlash = Mathf.Max(0f, LastDamageFlash - Time.deltaTime * 1.6f);
 
             UpdateFlashlightLevel();
+            if (UpdateGlide()) return;
 
             var gm = GameManager.Instance;
             if (gm != null && gm.InputBlocked) return;
@@ -256,16 +267,10 @@ namespace CheckoutDay6
             IsCrouching = false;
 
             _cc.enabled = false;
-            transform.position = spot.HidePoint.position;
             _hideBaseYaw = spot.HidePoint.eulerAngles.y;
             _hideYawOffset = 0f;
             _pitch = 0f;
-            transform.rotation = Quaternion.Euler(0f, _hideBaseYaw, 0f);
-            if (PlayerCamera != null)
-            {
-                PlayerCamera.transform.localPosition = new Vector3(0f, spot.EyeHeight, 0f);
-                PlayerCamera.transform.localRotation = Quaternion.identity;
-            }
+            StartGlide(spot.HidePoint.position, Quaternion.Euler(0f, _hideBaseYaw, 0f), spot.EyeHeight, false);
 
             SetFlashlight(false);
             GameAudio.Instance?.PlayHide(spot.transform.position);
@@ -284,16 +289,25 @@ namespace CheckoutDay6
 
             Vector3 exitPos = spot != null && spot.ExitPoint != null ? spot.ExitPoint.position : _savedPreHidePos;
             Quaternion exitRot = spot != null && spot.ExitPoint != null ? spot.ExitPoint.rotation : _savedPreHideRot;
-            transform.position = exitPos;
-            transform.rotation = Quaternion.Euler(0f, exitRot.eulerAngles.y, 0f);
             _pitch = 0f;
             _cc.height = StandHeight;
             _cc.center = new Vector3(0f, StandHeight * 0.5f, 0f);
-            _cc.enabled = true;
-            if (PlayerCamera != null)
+            Quaternion outRot = Quaternion.Euler(0f, exitRot.eulerAngles.y, 0f);
+            if (silent)
             {
-                PlayerCamera.transform.localPosition = new Vector3(0f, StandCamY, 0f);
-                PlayerCamera.transform.localRotation = Quaternion.identity;
+                // Dragged out or teleported: no time for a camera move.
+                _glideT = 1f;
+                transform.SetPositionAndRotation(exitPos, outRot);
+                _cc.enabled = true;
+                if (PlayerCamera != null)
+                {
+                    PlayerCamera.transform.localPosition = new Vector3(0f, StandCamY, 0f);
+                    PlayerCamera.transform.localRotation = Quaternion.identity;
+                }
+            }
+            else
+            {
+                StartGlide(exitPos, outRot, StandCamY, true);
             }
 
             if (spot != null)
@@ -305,6 +319,38 @@ namespace CheckoutDay6
                     SoundEmitter.Emit(spot.transform.position, spot.EntryNoiseRadius * 0.85f, SoundCategory.PlayerHiding, gameObject);
                 }
             }
+        }
+
+        private void StartGlide(Vector3 toPos, Quaternion toRot, float toCamY, bool enableControllerAtEnd)
+        {
+            _glideT = 0f;
+            _glideFromPos = transform.position;
+            _glideFromRot = transform.rotation;
+            _glideToPos = toPos;
+            _glideToRot = toRot;
+            _glideToCamY = toCamY;
+            _glideEnablesController = enableControllerAtEnd;
+            if (PlayerCamera != null)
+            {
+                _glideFromCamY = PlayerCamera.transform.localPosition.y;
+                _glideFromCamRot = PlayerCamera.transform.localRotation;
+            }
+        }
+
+        /// <summary>Returns true while the camera move is in progress (input is ignored meanwhile).</summary>
+        private bool UpdateGlide()
+        {
+            if (_glideT >= 1f) return false;
+            _glideT = Mathf.Min(1f, _glideT + Time.deltaTime / GlideTime);
+            float k = Mathf.SmoothStep(0f, 1f, _glideT);
+            transform.SetPositionAndRotation(Vector3.Lerp(_glideFromPos, _glideToPos, k), Quaternion.Slerp(_glideFromRot, _glideToRot, k));
+            if (PlayerCamera != null)
+            {
+                PlayerCamera.transform.localPosition = new Vector3(0f, Mathf.Lerp(_glideFromCamY, _glideToCamY, k), 0f);
+                PlayerCamera.transform.localRotation = Quaternion.Slerp(_glideFromCamRot, Quaternion.identity, k);
+            }
+            if (_glideT >= 1f && _glideEnablesController) _cc.enabled = true;
+            return true;
         }
 
         public void TakeDamage(float amount, string cause)
@@ -336,6 +382,7 @@ namespace CheckoutDay6
         public void TeleportTo(Vector3 pos, Quaternion rot)
         {
             if (IsHiding) ExitHiding(true);
+            _glideT = 1f;
             _cc.enabled = false;
             transform.position = pos;
             transform.rotation = Quaternion.Euler(0f, rot.eulerAngles.y, 0f);

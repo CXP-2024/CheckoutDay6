@@ -512,9 +512,21 @@ namespace CheckoutDay6.Editor
             SliceKit.Piece("Crown", root, new Vector3(0f, ht + 0.025f, 0.01f), new Vector3(w + 0.05f, 0.05f, d + 0.03f), _trimWood);
             SliceKit.Piece("Plinth", root, new Vector3(0f, 0.04f, 0f), new Vector3(w, 0.08f, d), _trimWood);
             float dh = ht - 0.13f;
+            // Louvred doors: from inside, the player really does look out between the slats.
+            float dw = w * 0.5f - 0.016f, dz = d * 0.5f - 0.011f, y0 = 0.09f;
+            const float stile = 0.045f, rail = 0.07f, pitch = 0.054f;
             foreach (float s in new[] { -1f, 1f })
             {
-                SliceKit.Piece("Door", root, new Vector3(s * (w * 0.25f - 0.002f), 0.09f + dh * 0.5f, d * 0.5f - 0.011f), new Vector3(w * 0.5f - 0.016f, dh, 0.022f), _doorWood);
+                float cx = s * (w * 0.25f - 0.002f);
+                SliceKit.Piece("StileA", root, new Vector3(cx - dw * 0.5f + stile * 0.5f, y0 + dh * 0.5f, dz), new Vector3(stile, dh, 0.022f), _doorWood);
+                SliceKit.Piece("StileB", root, new Vector3(cx + dw * 0.5f - stile * 0.5f, y0 + dh * 0.5f, dz), new Vector3(stile, dh, 0.022f), _doorWood);
+                SliceKit.Piece("RailBottom", root, new Vector3(cx, y0 + rail * 0.5f, dz), new Vector3(dw - stile * 2f, rail, 0.022f), _doorWood);
+                SliceKit.Piece("RailTop", root, new Vector3(cx, y0 + dh - rail * 0.5f, dz), new Vector3(dw - stile * 2f, rail, 0.022f), _doorWood);
+                for (float y = y0 + rail + pitch * 0.5f; y < y0 + dh - rail - pitch * 0.4f; y += pitch)
+                {
+                    var slat = SliceKit.Piece("Slat", root, new Vector3(cx, y, dz), new Vector3(dw - stile * 2f, 0.027f, 0.006f), _doorWood);
+                    slat.transform.localRotation = Quaternion.Euler(-38f, 0f, 0f);
+                }
                 SliceKit.Piece("Knob", root, new Vector3(s * 0.045f, 1.02f, d * 0.5f + 0.012f), new Vector3(0.022f, 0.09f, 0.022f), _brass);
             }
             var box = root.gameObject.AddComponent<BoxCollider>();
@@ -613,7 +625,7 @@ namespace CheckoutDay6.Editor
             StaffBed(-5.9f, -9.55f, 0f);
             SliceKit.Prop("ClassicConsole_01", _props, new Vector3(-2.82f, 0f, -7.6f), 90f);
             SliceKit.Prop("desk_lamp_arm_01", _props, new Vector3(-2.8f, 0.95f, -8.15f), 200f, 1f, false);
-            SliceKit.Prop("ArmChair_01", _props, new Vector3(-3.7f, 0f, -8.75f), 60f);
+            SliceKit.Prop("ArmChair_01", _props, new Vector3(-6.0f, 0f, -5.82f), 180f);
             Wardrobe("Spot_DormWardrobe", -3.3f, -9.8f, 0f);
             SliceKit.Prop("steel_frame_shelves_01", _props, new Vector3(-6.85f, 0f, -6.0f), 90f);
             SliceKit.Prop("vintage_suitcase", _props, new Vector3(-4.55f, 0f, -9.75f), 10f, 0.42f);
@@ -979,6 +991,7 @@ namespace CheckoutDay6.Editor
             View("13_Inspector_F", 2.6f, 4.1f, 90f, 0f);
             View("14_Dorm_Door", -4.8f, -6.6f, 0f, 2f);
             View("15_Key_Shelf_F", -4.2f, -1.55f, 195f, 24f);
+            View("16_Wardrobe_F", -3.9f, -8.0f, 160f, 4f);
         }
 
         private static void Mark(string name, float x, float z)
@@ -1417,6 +1430,14 @@ namespace CheckoutDay6.Editor
             foreach (var p in inspector.PatrolPoints) Reach("patrol " + p.name, p.position);
             foreach (var s in UnityEngine.Object.FindObjectsByType<HidingSpot>(FindObjectsSortMode.None)) Reach("check point of " + s.name, s.CheckPoint.position);
             foreach (Transform m in _marks) if (m.name.StartsWith("Mark_")) Reach(m.name, m.position);
+            // Nothing may stand where the player steps out of a hiding spot.
+            foreach (var s in UnityEngine.Object.FindObjectsByType<HidingSpot>(FindObjectsSortMode.None))
+            {
+                Vector3 p = s.ExitPoint.position;
+                var hits = Physics.OverlapCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.5f, 0.3f, 1, QueryTriggerInteraction.Ignore);
+                var blockers = hits.Where(h => !h.transform.IsChildOf(s.transform)).Select(h => h.name).Distinct().ToArray();
+                Report.AppendLine(blockers.Length == 0 ? "exit ok  " + s.name : "EXIT BLOCKED " + s.name + " by " + string.Join(", ", blockers));
+            }
             instance.Remove();
         }
 
