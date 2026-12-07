@@ -45,3 +45,32 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 共 12 套：`dirty_carpet`、`herringbone_parquet`、`wood_floor_worn`、`concrete_floor_worn_001`、`beige_wall_001`、`decrepit_wallpaper`、`plastered_wall_04`、`wooden_panels`、`dark_paneled_wood`、`walnut_veneer`、`ceiling_interior`、`white_plaster_02`。
 
 材质由 `Assets/Editor/NightSliceBuilder.cs` 生成到 `Assets/Art/NightSlice/Materials/`，目前只用了颜色和法线两张图。
+
+## 音效
+
+位置：`Assets/ThirdParty/Audio/`。只保留了游戏实际用到的 57 个文件（约 28 MB），**直接提交在 git 里**，不需要恢复脚本。下载日期：2026-12-07，全部来自 <https://opengameart.org>。
+
+### 需要署名（CC-BY 3.0）
+
+`LittleRobotSoundFactory_HorrorLibrary/`（18 个文件）取自 **Horror Sound Effects Library**，作者 **Little Robot Sound Factory**（www.littlerobotsoundfactory.com），授权 CC-BY 3.0，页面 <https://opengameart.org/content/horror-sound-effects-library>。用到的是惊恐呼吸、怪物与丧尸低吼、刺击与骨裂声、滴血循环、"Monster's Belly" 环境音。
+
+**课程报告、演示视频的致谢里要写上这一条。**
+
+### 无需署名（CC0）
+
+`OpenGameArt_CC0/` 下按用途分目录：
+
+| 目录 | 内容 | 来源页面 |
+| --- | --- | --- |
+| `ambience/` | 5 分钟循环环境音 | `/content/horror-atmosphere`（文件原名 Juhani Junkala - Post Apocalyptic Wastelands） |
+| `doors_and_props/` | 开关门、门轴吱呀、锁、抽屉、开关、翻纸、钥匙、地板吱呀 | `/content/various-sound-effects`（laleksic） |
+| `steps_and_hits/` | 脚步、木头撞击、拾取 | `/content/100-cc0-sfx-2`（rubberduck）、`/content/different-steps-on-wood-stone-leaves-gravel-and-mud` |
+| `gun/` | 手枪枪声、上膛 | `/content/gunshot-sounds`（Tabasco）、`/content/gun-reload-sounds` |
+| `body/` | 心跳 | `/content/heartbeat-sounds` |
+| `creature/` | 短促低吼 | `/content/monster-sound-pack-volume-1` |
+
+### 做过的处理
+
+- `doors_and_props/` 的 15 个文件原始录音很轻，统一做了峰值归一化（最多放大 6 倍）。
+- `gun/pistol_shot_1..3.wav` 是从一段连开四枪的 CZ-52 录音（`cz.wav`）里切出的后三枪，各加了淡入淡出。
+- 其余文件原样复制，只改了个别文件名前缀。

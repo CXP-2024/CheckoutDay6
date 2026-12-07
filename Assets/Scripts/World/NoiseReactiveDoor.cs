@@ -51,7 +51,7 @@ namespace CheckoutDay6
             for (int i = 0; i < hits; i++)
             {
                 BangCount++;
-                ProceduralAudio.Instance?.PlayBang(transform.position);
+                GameAudio.Instance?.PlayBang(transform.position);
                 SoundEmitter.Emit(transform.position, BangNoiseRadius, SoundCategory.InfectedNoise, gameObject);
                 if (Door != null && Door.HingePivot != null)
                     Door.HingePivot.localRotation = Door.ClosedLocalRotation * Quaternion.Euler(0f, i % 2 == 0 ? 2.6f : -1.8f, 0f);
@@ -62,6 +62,9 @@ namespace CheckoutDay6
                 }
                 yield return new WaitForSeconds(Random.Range(0.28f, 0.5f));
             }
+            // Whatever it is stays pressed against the door for a moment afterwards.
+            yield return new WaitForSeconds(0.4f);
+            GameAudio.Instance?.PlayGrowl(transform.position);
             _running = false;
         }
     }

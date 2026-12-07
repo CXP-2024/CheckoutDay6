@@ -96,7 +96,7 @@ namespace CheckoutDay6
             if (GameInput.GetFlashlightPressed() && !IsHiding)
             {
                 SetFlashlight(!IsFlashlightOn);
-                ProceduralAudio.Instance?.PlayFlashlight();
+                GameAudio.Instance?.PlayFlashlight(IsFlashlightOn);
             }
 
             if (GameInput.GetHealPressed()) UseMedkit();
@@ -205,7 +205,7 @@ namespace CheckoutDay6
                 _stepTimer = IsSprinting ? SprintStepInterval : (IsCrouching ? CrouchStepInterval : WalkStepInterval);
                 float radius = IsSprinting ? SprintNoiseRadius : (IsCrouching ? CrouchNoiseRadius : WalkNoiseRadius);
                 SoundEmitter.Emit(transform.position, radius, SoundCategory.PlayerFootstep, gameObject);
-                ProceduralAudio.Instance?.PlayFootstep(transform.position, IsSprinting, IsCrouching);
+                GameAudio.Instance?.PlayFootstep(transform.position, IsSprinting, IsCrouching);
             }
         }
 
@@ -244,7 +244,7 @@ namespace CheckoutDay6
             }
 
             SetFlashlight(false);
-            ProceduralAudio.Instance?.PlayLocker(spot.transform.position);
+            GameAudio.Instance?.PlayHide(spot.transform.position);
             SoundEmitter.Emit(spot.transform.position, spot.EntryNoiseRadius, SoundCategory.PlayerHiding, gameObject);
             InspectorAI.NotifyPlayerHid(spot, seen);
 
@@ -277,7 +277,7 @@ namespace CheckoutDay6
                 spot.ClearOccupant();
                 if (!silent)
                 {
-                    ProceduralAudio.Instance?.PlayLocker(spot.transform.position);
+                    GameAudio.Instance?.PlayHide(spot.transform.position);
                     SoundEmitter.Emit(spot.transform.position, spot.EntryNoiseRadius * 0.85f, SoundCategory.PlayerHiding, gameObject);
                 }
             }
@@ -290,7 +290,7 @@ namespace CheckoutDay6
 
             Health = Mathf.Max(0f, Health - amount);
             LastDamageFlash = 1f;
-            ProceduralAudio.Instance?.PlayHurt();
+            GameAudio.Instance?.PlayHurt();
 
             if (Health <= 0f)
             {
@@ -305,7 +305,7 @@ namespace CheckoutDay6
             if (IsDead || Medkits <= 0 || Health >= MaxHealth - 1f) return;
             Medkits--;
             Health = Mathf.Min(MaxHealth, Health + 60f);
-            ProceduralAudio.Instance?.PlayChime();
+            GameAudio.Instance?.PlayHeal();
             GameManager.Instance?.Say("", "你用掉了一个医疗包。", 2.2f);
         }
 

@@ -86,7 +86,7 @@ namespace CheckoutDay6
 
             if (Lock == DoorLock.Sealed)
             {
-                ProceduralAudio.Instance?.PlayLocker(transform.position);
+                GameAudio.Instance?.PlayRattle(transform.position);
                 SoundEmitter.Emit(transform.position, 4.5f, SoundCategory.PlayerDoorOrProp, player.gameObject);
                 if (!string.IsNullOrEmpty(SealedMessage)) gm?.SayNow(SealedSpeaker, SealedMessage, 4f);
                 if (Thumper != null) Thumper.TriggerSoon(1.1f);
@@ -97,7 +97,7 @@ namespace CheckoutDay6
             {
                 if (gm == null || !gm.HasServiceKey)
                 {
-                    ProceduralAudio.Instance?.PlayLocker(transform.position);
+                    GameAudio.Instance?.PlayRattle(transform.position);
                     SoundEmitter.Emit(transform.position, 4.5f, SoundCategory.PlayerDoorOrProp, player.gameObject);
                     gm?.SayNow("", "锁着。得找到钥匙。", 2.2f);
                     return;
@@ -116,7 +116,7 @@ namespace CheckoutDay6
         {
             if (!IsOpen) SetSwingAwayFrom(actor.transform.position);
             IsOpen = !IsOpen;
-            ProceduralAudio.Instance?.PlayDoor(transform.position, quiet);
+            GameAudio.Instance?.PlayDoor(transform.position, quiet, !IsOpen);
             SoundEmitter.Emit(transform.position, quiet ? QuietOpenNoise : OpenNoise, SoundCategory.PlayerDoorOrProp, actor);
         }
 
@@ -127,7 +127,7 @@ namespace CheckoutDay6
             if (Lock == DoorLock.Sealed) return false;
             SetSwingAwayFrom(enemy.transform.position);
             IsOpen = true;
-            ProceduralAudio.Instance?.PlayDoor(transform.position, false);
+            GameAudio.Instance?.PlayDoor(transform.position, false, false);
             return true;
         }
 

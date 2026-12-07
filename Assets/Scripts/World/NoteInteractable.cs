@@ -41,7 +41,7 @@ namespace CheckoutDay6
             if (!TakenAfterRead) return;
             if (NoiseOnTake > 0f)
             {
-                ProceduralAudio.Instance?.PlayLocker(transform.position);
+                GameAudio.Instance?.PlayDrawerSlam(transform.position);
                 SoundEmitter.Emit(transform.position, NoiseOnTake, SoundCategory.PlayerDoorOrProp, gameObject);
             }
             if (!string.IsNullOrEmpty(LineOnTake)) GameManager.Instance?.Say("", LineOnTake, 3.2f);

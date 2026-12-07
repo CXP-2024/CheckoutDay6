@@ -30,7 +30,10 @@ namespace CheckoutDay6
         private static void DetachFromUser()
         {
             // Before anything in the scene runs: no mouse capture, no keyboard or mouse input.
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-ckAutoTest") >= 0) GameInput.Suppressed = true;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-ckAutoTest") < 0) return;
+            GameInput.Suppressed = true;
+            // Silent too: an off-screen test should not fire gunshots out of the speakers.
+            AudioListener.volume = 0f;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -140,6 +143,30 @@ namespace CheckoutDay6
             _player.SetFlashlight(false);
             _inspector.enabled = true;
             if (_shotsOnly) yield break;
+
+            // ---------------- audio ----------------
+            var audio = GameAudio.Instance;
+            int emptySlots = 0, clipCount = 0;
+            if (audio != null)
+            {
+                foreach (var field in typeof(GameAudio).GetFields())
+                {
+                    if (field.FieldType == typeof(AudioClip))
+                    {
+                        if (field.GetValue(audio) == null) { emptySlots++; Note("no clip in " + field.Name); } else clipCount++;
+                    }
+                    else if (field.FieldType == typeof(AudioClip[]))
+                    {
+                        var set = (AudioClip[])field.GetValue(audio);
+                        if (set == null || set.Length == 0) { emptySlots++; Note("no clips in " + field.Name); }
+                        else foreach (var c in set) { if (c == null) emptySlots++; else clipCount++; }
+                    }
+                }
+            }
+            Check("every sound slot has a recorded clip", audio != null && emptySlots == 0, $"{clipCount} clips, {emptySlots} empty");
+            int looping = 0;
+            foreach (var s in FindObjectsByType<AudioSource>(FindObjectsSortMode.None)) if (s.isPlaying && s.loop) looping++;
+            Check("the ambience bed and the two 008 loops are playing", looping >= 3, $"{looping} looping sources");
 
             // ---------------- navigation ----------------
             var tri = NavMesh.CalculateTriangulation();

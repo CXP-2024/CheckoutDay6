@@ -114,7 +114,7 @@ namespace CheckoutDay6
             if (s_hasCheckpoint && Player != null) Player.Medkits = s_medkits;
 
             SetCursorLocked(true);
-            ProceduralAudio.Instance?.SetNightAmbience(true);
+            GameAudio.Instance?.SetNightAmbience(true);
             ObjectiveChangedAt = Time.unscaledTime + IntroDuration;
 
             if (!s_hasCheckpoint)
@@ -169,8 +169,11 @@ namespace CheckoutDay6
             }
 
             NightElapsed += Time.deltaTime;
-            float danger = Mathf.Max(InspectorAI.MaxDetection * 0.7f, InspectorAI.AnyoneAlerted ? 1f : 0f);
-            ProceduralAudio.Instance?.UpdateHeartbeat(danger);
+            // Danger is what the player feels: being noticed, being hunted, or simply having
+            // him close by, even through a wall.
+            float near = Player != null ? Mathf.Clamp01(1f - InspectorAI.NearestDistance(Player.transform.position) / 8f) * 0.6f : 0f;
+            float danger = Mathf.Max(InspectorAI.MaxDetection * 0.7f, InspectorAI.AnyoneAlerted ? 1f : 0f, near);
+            GameAudio.Instance?.SetDanger(danger);
         }
 
         // ------------------------------------------------------------------ objectives
@@ -225,6 +228,7 @@ namespace CheckoutDay6
 
         public void UseServiceKeyOn(DoorInteractable door)
         {
+            GameAudio.Instance?.PlayUnlock(door.transform.position);
             Say("", "钥匙转动了。", 2f);
         }
 
@@ -256,7 +260,7 @@ namespace CheckoutDay6
             IsReadingNote = true;
             _noteOpenedFrame = Time.frameCount;
             Time.timeScale = 0f;
-            ProceduralAudio.Instance?.PlayPaper();
+            GameAudio.Instance?.PlayPaper();
         }
 
         public void CloseNote()
@@ -264,7 +268,7 @@ namespace CheckoutDay6
             if (!IsReadingNote) return;
             IsReadingNote = false;
             Time.timeScale = 1f;
-            ProceduralAudio.Instance?.PlayPaper();
+            GameAudio.Instance?.PlayPaper();
             var note = _openNote;
             _openNote = null;
             if (note == null) return;
@@ -333,6 +337,7 @@ namespace CheckoutDay6
 
         public void OnPlayerDied(string reason)
         {
+            GameAudio.Instance?.SetDanger(0f);
             DeathReason = reason;
             SetCursorLocked(true);
         }

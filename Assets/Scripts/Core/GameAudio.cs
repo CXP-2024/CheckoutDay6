@@ -1,0 +1,273 @@
+using UnityEngine;
+
+namespace CheckoutDay6
+{
+    /// <summary>
+    /// All sound in the slice, played from recorded clips (see THIRD_PARTY_ASSETS.md for
+    /// where each one comes from). The clip fields are filled in by NightSliceBuilder.
+    ///
+    /// Besides one-shots it runs four continuous layers: the ambience bed, a heartbeat and
+    /// scared breathing that rise with danger, and the odd floorboard creak somewhere out
+    /// of sight while nothing is happening.
+    /// </summary>
+    public class GameAudio : MonoBehaviour
+    {
+        public static GameAudio Instance { get; private set; }
+
+        [Header("Loops")]
+        public AudioClip Ambience;
+        public AudioClip HeartbeatSlow;
+        public AudioClip HeartbeatFast;
+
+        [Header("Player")]
+        public AudioClip[] Steps;
+        public AudioClip[] Breaths;
+        public AudioClip[] Hurt;
+        public AudioClip SwitchOn, SwitchOff;
+        public AudioClip PageTurn;
+        public AudioClip PickupKeys, PickupItem;
+        public AudioClip HideIn;
+
+        [Header("Doors and furniture")]
+        public AudioClip DoorOpen;
+        public AudioClip DoorClose;
+        public AudioClip DoorCreakOpen, DoorCreakClose;
+        public AudioClip DoorRattle;
+        public AudioClip Unlock;
+        public AudioClip DrawerSlam;
+
+        [Header("Inspector")]
+        public AudioClip[] BootSteps;
+        public AudioClip[] Gunshots;
+        public AudioClip GunCock;
+
+        [Header("Room 008")]
+        public AudioClip[] DoorPound;
+        public AudioClip[] Growls;
+
+        [Header("House")]
+        public AudioClip[] FloorCreaks;
+
+        [Header("Levels")]
+        [Range(0f, 1f)] public float AmbienceVolume = 0.32f;
+        [Range(0f, 1f)] public float HeartbeatVolume = 0.75f;
+        [Range(0f, 1f)] public float BreathVolume = 0.45f;
+        [Range(0f, 1f)] public float CreakVolume = 0.55f;
+
+        private AudioSource _ui, _ambience, _heart, _breath;
+        private Transform _listener;
+        private float _danger;
+        private float _nextBreathAt;
+        private float _nextCreakAt;
+        private int _lastStep = -1, _lastBoot = -1;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(this);
+                return;
+            }
+            Instance = this;
+
+            _ui = NewSource(false, 1f);
+            _ambience = NewSource(true, 0f);
+            _heart = NewSource(true, 0f);
+            _breath = NewSource(false, 1f);
+            _nextCreakAt = Time.time + Random.Range(25f, 45f);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        private AudioSource NewSource(bool loop, float volume)
+        {
+            var s = gameObject.AddComponent<AudioSource>();
+            s.spatialBlend = 0f;
+            s.playOnAwake = false;
+            s.loop = loop;
+            s.volume = volume;
+            return s;
+        }
+
+        // ------------------------------------------------------------------ continuous layers
+
+        public void SetNightAmbience(bool on)
+        {
+            if (_ambience == null || Ambience == null) return;
+            if (on && !_ambience.isPlaying)
+            {
+                _ambience.clip = Ambience;
+                _ambience.volume = 0f;
+                _ambience.Play();
+            }
+            else if (!on)
+            {
+                _ambience.Stop();
+            }
+        }
+
+        /// <summary>0 = calm, 1 = being aimed at. Drives the heartbeat and the breathing.</summary>
+        public void SetDanger(float danger01) => _danger = Mathf.Clamp01(danger01);
+
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            if (_ambience.isPlaying)
+                _ambience.volume = Mathf.MoveTowards(_ambience.volume, AmbienceVolume, dt * 0.15f);
+
+            // Heartbeat: slow loop when uneasy, fast loop when hunted.
+            AudioClip wanted = _danger > 0.7f ? HeartbeatFast : HeartbeatSlow;
+            float target = _danger < 0.12f ? 0f : Mathf.Lerp(0.2f, 1f, _danger) * HeartbeatVolume;
+            if (wanted != null)
+            {
+                if (_heart.clip != wanted && (target > 0f || !_heart.isPlaying))
+                {
+                    _heart.clip = wanted;
+                    if (target > 0f) _heart.Play();
+                }
+                if (target > 0f && !_heart.isPlaying) _heart.Play();
+                _heart.volume = Mathf.MoveTowards(_heart.volume, target, dt * 0.9f);
+                if (target <= 0f && _heart.volume <= 0.001f && _heart.isPlaying) _heart.Stop();
+            }
+
+            // Breathing: only when it is really bad.
+            if (_danger > 0.55f && Time.time >= _nextBreathAt && Breaths != null && Breaths.Length > 0 && Time.timeScale > 0f)
+            {
+                var clip = Breaths[Random.Range(0, Breaths.Length)];
+                if (clip != null)
+                {
+                    _breath.pitch = Random.Range(0.95f, 1.05f);
+                    _breath.PlayOneShot(clip, BreathVolume * Mathf.InverseLerp(0.4f, 1f, _danger));
+                    _nextBreathAt = Time.time + clip.length + Random.Range(0.15f, 0.7f);
+                }
+            }
+
+            // A floorboard settling somewhere nearby, now and then, while nothing is going on.
+            if (Time.time >= _nextCreakAt && Time.timeScale > 0f)
+            {
+                _nextCreakAt = Time.time + Random.Range(22f, 50f);
+                if (_danger < 0.2f && FloorCreaks != null && FloorCreaks.Length > 0)
+                {
+                    if (_listener == null)
+                    {
+                        var l = FindFirstObjectByType<AudioListener>();
+                        if (l != null) _listener = l.transform;
+                    }
+                    if (_listener != null)
+                    {
+                        Vector2 dir = Random.insideUnitCircle.normalized * Random.Range(5f, 9f);
+                        Vector3 pos = _listener.position + new Vector3(dir.x, Random.Range(-1.2f, 1.0f), dir.y);
+                        PlayAt(FloorCreaks[Random.Range(0, FloorCreaks.Length)], pos, CreakVolume, 0.1f, 16f);
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ one-shots
+
+        public void PlayAt(AudioClip clip, Vector3 pos, float volume = 0.7f, float pitchJitter = 0.06f, float maxDist = 22f, float pitch = 1f)
+        {
+            if (clip == null) return;
+            var go = new GameObject("SFX");
+            go.transform.position = pos;
+            var src = go.AddComponent<AudioSource>();
+            src.clip = clip;
+            src.spatialBlend = 1f;
+            src.dopplerLevel = 0f;
+            src.rolloffMode = AudioRolloffMode.Linear;
+            src.minDistance = 1.2f;
+            src.maxDistance = maxDist;
+            src.volume = volume;
+            src.pitch = pitch * (1f + Random.Range(-pitchJitter, pitchJitter));
+            src.Play();
+            Destroy(go, clip.length / Mathf.Max(0.3f, src.pitch) + 0.2f);
+        }
+
+        private static AudioClip Pick(AudioClip[] set, ref int last)
+        {
+            if (set == null || set.Length == 0) return null;
+            int i = Random.Range(0, set.Length);
+            if (set.Length > 1 && i == last) i = (i + 1) % set.Length;
+            last = i;
+            return set[i];
+        }
+
+        private void Ui(AudioClip clip, float volume, float pitch = 1f)
+        {
+            if (clip == null) return;
+            _ui.pitch = pitch;
+            _ui.PlayOneShot(clip, volume);
+        }
+
+        /// <summary>Player footstep. Carpet in the corridor swallows most of it.</summary>
+        public void PlayFootstep(Vector3 pos, bool sprint, bool crouch)
+        {
+            var clip = Pick(Steps, ref _lastStep);
+            if (clip == null) return;
+            bool carpet = Physics.Raycast(pos + Vector3.up * 0.3f, Vector3.down, out var hit, 1f, 1, QueryTriggerInteraction.Ignore) &&
+                          hit.collider.name.StartsWith("Floor_Corridor");
+            float volume = sprint ? 0.75f : (crouch ? 0.12f : 0.38f);
+            float pitch = sprint ? 1.05f : 0.95f;
+            if (carpet)
+            {
+                volume *= 0.55f;
+                pitch *= 0.8f;
+            }
+            Ui(clip, volume, pitch * Random.Range(0.94f, 1.06f));
+        }
+
+        public void PlayHeavyStep(Vector3 pos, float volume = 0.6f)
+        {
+            PlayAt(Pick(BootSteps, ref _lastBoot), pos, volume, 0.06f, 24f, 0.78f);
+        }
+
+        public void PlayDoor(Vector3 pos, bool quiet, bool closing)
+        {
+            if (quiet) PlayAt(closing ? DoorCreakClose : DoorCreakOpen, pos, 0.3f, 0.05f, 9f);
+            else PlayAt(closing ? DoorClose : DoorOpen, pos, 0.85f, 0.06f, 22f);
+        }
+
+        public void PlayRattle(Vector3 pos) => PlayAt(DoorRattle, pos, 0.8f, 0.05f, 16f);
+        public void PlayUnlock(Vector3 pos) => PlayAt(Unlock, pos, 0.8f, 0.03f, 14f);
+        public void PlayHide(Vector3 pos) => PlayAt(HideIn, pos, 0.65f, 0.06f, 14f);
+        public void PlaySpotCheck(Vector3 pos) => PlayAt(DoorCreakOpen, pos, 0.9f, 0.05f, 18f, 1.15f);
+        public void PlayDrawerSlam(Vector3 pos) => PlayAt(DrawerSlam, pos, 1f, 0.03f, 26f, 0.9f);
+
+        public void PlayFlashlight(bool on) => Ui(on ? SwitchOn : SwitchOff, 0.5f);
+        public void PlayPaper() => Ui(PageTurn, 0.8f);
+        public void PlayHeal() => Ui(PickupItem, 0.7f, 0.9f);
+        public void PlayPickup(ItemId item) => Ui(item == ItemId.ServiceKey ? PickupKeys : PickupItem, 0.8f);
+
+        public void PlayHurt()
+        {
+            if (Hurt == null || Hurt.Length == 0) return;
+            Ui(Hurt[Random.Range(0, Hurt.Length)], 0.9f);
+            // A sharp breath right after the hit.
+            _nextBreathAt = Time.time + 0.25f;
+        }
+
+        public void PlayGunCock(Vector3 pos) => PlayAt(GunCock, pos, 0.9f, 0.02f, 26f);
+
+        public void PlayGunshot(Vector3 pos)
+        {
+            if (Gunshots == null || Gunshots.Length == 0) return;
+            PlayAt(Gunshots[Random.Range(0, Gunshots.Length)], pos, 1f, 0.03f, 70f);
+        }
+
+        /// <summary>Something heavy hitting the inside of a door.</summary>
+        public void PlayBang(Vector3 pos)
+        {
+            if (DoorPound == null || DoorPound.Length == 0) return;
+            PlayAt(DoorPound[Random.Range(0, DoorPound.Length)], pos, 1f, 0.08f, 34f, 0.55f);
+        }
+
+        public void PlayGrowl(Vector3 pos)
+        {
+            if (Growls == null || Growls.Length == 0) return;
+            PlayAt(Growls[Random.Range(0, Growls.Length)], pos, 0.55f, 0.08f, 12f, 0.85f);
+        }
+    }
+}

@@ -1239,10 +1239,108 @@ namespace CheckoutDay6.Editor
             var go = new GameObject("GameSystems");
             var gm = go.AddComponent<GameManager>();
             gm.Player = player;
-            go.AddComponent<ProceduralAudio>();
+            BuildAudio(go);
             var hud = go.AddComponent<GameHUD>();
             hud.Player = player;
             hud.Interactor = player.GetComponent<PlayerInteractor>();
+        }
+
+        // ------------------------------------------------------------------ audio
+
+        private const string AudioDir = "Assets/ThirdParty/Audio";
+
+        private static AudioClip Clip(string relativePath)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/" + relativePath);
+            if (clip == null) Report.AppendLine("MISSING AUDIO " + relativePath);
+            return clip;
+        }
+
+        private static AudioClip[] Clips(string folder, params string[] names) =>
+            names.Select(n => Clip(folder + "/" + n)).Where(c => c != null).ToArray();
+
+        private static void BuildAudio(GameObject systems)
+        {
+            const string cc0 = "OpenGameArt_CC0";
+            const string lib = "LittleRobotSoundFactory_HorrorLibrary";
+
+            // The five-minute ambience bed is streamed instead of being held in memory.
+            string bedPath = AudioDir + "/" + cc0 + "/ambience/horror_atmosphere.ogg";
+            if (AssetImporter.GetAtPath(bedPath) is AudioImporter bed)
+            {
+                var s = bed.defaultSampleSettings;
+                if (s.loadType != AudioClipLoadType.Streaming)
+                {
+                    s.loadType = AudioClipLoadType.Streaming;
+                    bed.defaultSampleSettings = s;
+                    bed.SaveAndReimport();
+                }
+            }
+
+            var a = systems.AddComponent<GameAudio>();
+            a.Ambience = Clip(cc0 + "/ambience/horror_atmosphere.ogg");
+            a.HeartbeatSlow = Clip(cc0 + "/body/heartbeat_slow_0.wav");
+            a.HeartbeatFast = Clip(cc0 + "/body/heartbeat_fast_0.wav");
+
+            a.Steps = Clips(cc0 + "/steps_and_hits", "sfx100v2_footstep_wood_01.ogg", "sfx100v2_footstep_wood_02.ogg",
+                "sfx100v2_footstep_wood_03.ogg", "sfx100v2_footstep_wood_04.ogg", "kdd_wood01.ogg", "kdd_wood02.ogg", "kdd_wood03.ogg");
+            a.BootSteps = Clips(cc0 + "/steps_and_hits", "sfx100v2_footstep_01.ogg", "sfx100v2_footstep_02.ogg",
+                "sfx100v2_footstep_wood_02.ogg", "sfx100v2_footstep_wood_04.ogg");
+            a.Breaths = Clips(lib, Enumerable.Range(0, 8).Select(i => $"Breath_Scared_{i:00}.wav").ToArray());
+            a.Hurt = Clips(lib, "Stab_Knife_00.wav", "Stab_Knife_02.wav", "Bonecrack_00.wav");
+
+            string props = cc0 + "/doors_and_props/";
+            a.SwitchOn = Clip(props + "switch_on.wav");
+            a.SwitchOff = Clip(props + "switch_off.wav");
+            a.PageTurn = Clip(props + "turn_page.wav");
+            a.PickupKeys = Clip(props + "pickup_keys.wav");
+            a.PickupItem = Clip(cc0 + "/steps_and_hits/sfx100v2_items_01.ogg");
+            a.HideIn = Clip(props + "drawer_open.wav");
+            a.DoorOpen = Clip(props + "door_open.wav");
+            a.DoorClose = Clip(props + "door_close.wav");
+            a.DoorCreakOpen = Clip(props + "door_creak_open.wav");
+            a.DoorCreakClose = Clip(props + "door_creak_close.wav");
+            a.DoorRattle = Clip(props + "cant_open.wav");
+            a.Unlock = Clip(props + "lock.wav");
+            a.DrawerSlam = Clip(props + "drawer_close.wav");
+            a.FloorCreaks = Clips(cc0 + "/doors_and_props", "floor_creak1.wav", "floor_creak2.wav", "floor_creak3.wav");
+
+            a.Gunshots = Clips(cc0 + "/gun", "pistol_shot_1.wav", "pistol_shot_2.wav", "pistol_shot_3.wav");
+            a.GunCock = Clip(cc0 + "/gun/gunreload1.wav");
+            a.DoorPound = Clips(cc0 + "/steps_and_hits", "sfx100v2_wood_hit_01.ogg", "sfx100v2_wood_hit_02.ogg", "sfx100v2_wood_hit_03.ogg");
+            a.Growls = Clips(lib, "Zombie_00.wav", "Zombie_02.wav", "Zombie_04.wav", "Monster_02.wav")
+                .Concat(Clips(cc0 + "/creature", "Monster-1.wav", "Monster-2.wav", "Monster-3.wav")).ToArray();
+
+            // Everything indoors gets a little corridor reverb, so recordings from different
+            // sources sit in the same space.
+            var reverb = new GameObject("Reverb").AddComponent<AudioReverbZone>();
+            reverb.transform.SetParent(_lights, false);
+            reverb.minDistance = 40f;
+            reverb.maxDistance = 60f;
+            reverb.reverbPreset = AudioReverbPreset.Hallway;
+
+            // Two sounds that live in the building: something breathing behind the door of 008,
+            // and the slow drip onto the "wine stain" outside it.
+            Loop("Loop_008_Presence", new Vector3(5.4f, 1.1f, 5.6f), Clip(lib + "/Ambience_MonstersBelly_00.mp3"), 0.5f, 1.0f, 6.5f);
+            Loop("Loop_008_Drip", new Vector3(5.5f, 0.1f, 4.75f), Clip(lib + "/Blood_Dripping_Loop_00.wav"), 0.35f, 0.6f, 5f);
+        }
+
+        private static void Loop(string name, Vector3 pos, AudioClip clip, float volume, float minDistance, float maxDistance)
+        {
+            if (clip == null) return;
+            var go = new GameObject(name);
+            go.transform.SetParent(_lights, false);
+            go.transform.position = pos;
+            var s = go.AddComponent<AudioSource>();
+            s.clip = clip;
+            s.loop = true;
+            s.playOnAwake = true;
+            s.spatialBlend = 1f;
+            s.dopplerLevel = 0f;
+            s.rolloffMode = AudioRolloffMode.Linear;
+            s.minDistance = minDistance;
+            s.maxDistance = maxDistance;
+            s.volume = volume;
         }
 
         // ------------------------------------------------------------------ navigation

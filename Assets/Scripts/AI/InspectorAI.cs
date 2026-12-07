@@ -104,6 +104,14 @@ namespace CheckoutDay6
             }
         }
 
+        /// <summary>Distance from a point to the closest inspector, or a large number if there is none.</summary>
+        public static float NearestDistance(Vector3 point)
+        {
+            float best = 999f;
+            for (int i = 0; i < All.Count; i++) best = Mathf.Min(best, Vector3.Distance(point, All[i].transform.position));
+            return best;
+        }
+
         public static void NotifyPlayerHid(HidingSpot spot, bool seen)
         {
             if (!seen) return;
@@ -469,7 +477,7 @@ namespace CheckoutDay6
                     _stateTimer = 1.4f;
                     Agent.ResetPath();
                     if (Anim != null) Anim.SetTrigger(TryDoorId);
-                    ProceduralAudio.Instance?.PlayLocker(_spot.transform.position);
+                    GameAudio.Instance?.PlaySpotCheck(_spot.transform.position);
                 }
                 return;
             }
@@ -509,7 +517,7 @@ namespace CheckoutDay6
             _aimDuration = seconds;
             _stateTimer = seconds;
             _lostSightFor = 0f;
-            ProceduralAudio.Instance?.PlayGunCock(transform.position);
+            GameAudio.Instance?.PlayGunCock(transform.position);
         }
 
         private void TickAim(float dt)
@@ -533,7 +541,7 @@ namespace CheckoutDay6
         {
             ShotsFired++;
             Vector3 muzzle = Rig != null && Rig.Muzzle != null ? Rig.Muzzle.position : transform.position + Vector3.up * 1.4f;
-            ProceduralAudio.Instance?.PlayGunshot(muzzle);
+            GameAudio.Instance?.PlayGunshot(muzzle);
             SoundEmitter.Emit(transform.position, 34f, SoundCategory.InspectorGunshot, gameObject);
             if (MuzzleLight != null)
             {
@@ -701,7 +709,7 @@ namespace CheckoutDay6
             if (_stepAccum >= stride)
             {
                 _stepAccum = 0f;
-                ProceduralAudio.Instance?.PlayHeavyStep(transform.position, Current == State.Chase ? 0.8f : 0.5f);
+                GameAudio.Instance?.PlayHeavyStep(transform.position, Current == State.Chase ? 0.9f : 0.6f);
             }
         }
 

@@ -44,6 +44,7 @@ Unity 6（`6000.5.7f1`）+ URP 的第一人称潜行恐怖游戏。当前版本�
 - **追踪**：看不见你之后，他只去最后看见或听见你的位置，在那附近按远近查两三个躲藏点，然后放弃，回去巡逻。
 - **躲藏**：他亲眼看见你躲进去会直接来开门；只是听到动静时，才会查附近的躲藏点。
 - **008 房**：正常走过会惊动里面的东西，撞门声会把检查员引过来。蹲着走不会。
+- **声音提示**：心跳声说明他离你近（隔墙也算）或者正在注意你；出现急促的喘息声说明你已经被盯上了。
 
 ## 5. 目录
 
@@ -55,7 +56,7 @@ Assets/
 │  ├─ RocketboxImportSettings.cs # Rocketbox 人物的导入规则
 │  └─ ThirdPartyImportCheck.cs   # 第三方人物、动画、道具的导入检查
 ├─ Scripts/
-│  ├─ Core/   GameManager（目标、字幕、检查点、结算） GameInput  SoundEmitter  ProceduralAudio
+│  ├─ Core/   GameManager（目标、字幕、检查点、结算） GameInput  SoundEmitter  GameAudio（全部音效）
 │  ├─ Player/ FirstPersonController  PlayerInteractor  IInteractable
 │  ├─ AI/     InspectorAI（状态机） Hearing（声音遮挡） AimRig（举枪）
 │  ├─ World/  DoorInteractable  HidingSpot  NoteInteractable  PickupInteractable  BedInteractable
@@ -76,11 +77,11 @@ Tools/
 powershell -File Tools\run_selftest.ps1
 ```
 
-会重新生成场景、打包，再让游戏自己跑一遍：NavMesh 是否加载、巡逻、隔墙听觉、008 房、被发现到开枪、瞄准不被打断、断视线躲枪、搜索后放弃、躲藏点检查、死亡重开、宿舍内是否安全、准星提示、整条目标线。结果写在 `Temp/SelfTest/autotest.txt`，同时存一组截图。测试窗口在屏幕外运行，不接收键鼠输入。
+会重新生成场景、打包，再让游戏自己跑一遍：NavMesh 是否加载、巡逻、隔墙听觉、008 房、被发现到开枪、瞄准不被打断、断视线躲枪、搜索后放弃、躲藏点检查、死亡重开、宿舍内是否安全、准星提示、整条目标线。结果写在 `Temp/SelfTest/autotest.txt`，同时存一组截图。测试窗口在屏幕外运行，静音，不接收键鼠输入。
 
 ## 7. 已知不足
 
-- 音效全部是程序合成的占位音，还没有真实录音素材。
+- 音效已全部换成真实录音，但选用和音量是按文件名、时长和波形数据定的，没有人耳听过，哪条不合适直接换 `GameAudio` 上对应的槽位即可。没有人声，检查员的喊话只有字幕。
 - 只有检查员一个敌人；感染者、白天任务、另外两层楼、多结局都还没做。
 - 人物只有巡逻、张望、查看、举枪这几个动作；举枪是程序控制手臂，不是动画。
 - 门牌、字幕字体取自系统的微软雅黑，在没有中文字体的系统上会缺字。

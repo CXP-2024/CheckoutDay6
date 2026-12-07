@@ -20,7 +20,7 @@ namespace CheckoutDay6
 
         public void Interact(FirstPersonController player)
         {
-            ProceduralAudio.Instance?.PlayChime();
+            GameAudio.Instance?.PlayPickup(Item);
             GameManager.Instance?.OnItemPicked(Item, PersistId);
             gameObject.SetActive(false);
         }
