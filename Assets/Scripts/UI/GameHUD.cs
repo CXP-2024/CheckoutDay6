@@ -22,12 +22,12 @@ namespace CheckoutDay6
         private Text _status;
         private Text _controls;
         private Image _ringBack, _ringFill;
-        private Image _damage, _hideTop, _hideBottom, _hideDark;
+        private Image _damage, _damageLeft, _damageRight, _hideDark;
         private bool _hideInCrate;
         private Image _fade;
         private Text _titleA, _titleB;
-        private GameObject _notePanel;
-        private Text _noteTitle, _noteBody, _noteHint;
+        private Text _noteHint;
+        private float _noteHintAlpha;
         private Text _centerBig, _centerSmall;
 
         private float _objectiveAlpha;
@@ -68,12 +68,16 @@ namespace CheckoutDay6
             // Screen-edge effects sit under everything else.
             _damage = MakeImage(root, "Damage", MakeVignette(new Color(0.55f, 0.02f, 0.02f)), Color.white);
             Stretch(_damage.rectTransform);
+            // Which side the hurt came from: a red wash down that edge of the screen.
+            var sideSprite = MakeSideWash(new Color(0.6f, 0.02f, 0.02f));
+            _damageLeft = MakeImage(root, "DamageLeft", sideSprite, Color.white);
+            Anchor(_damageLeft.rectTransform, new Vector2(0f, 0f), new Vector2(0.42f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            _damageRight = MakeImage(root, "DamageRight", sideSprite, Color.white);
+            Anchor(_damageRight.rectTransform, new Vector2(0.58f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), Vector2.zero, Vector2.zero);
+            _damageRight.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+            _damageRight.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             _hideDark = MakeImage(root, "HideDark", MakeVignette(Color.black), Color.white);
             Stretch(_hideDark.rectTransform);
-            _hideTop = MakeImage(root, "HideTop", null, Color.black);
-            _hideBottom = MakeImage(root, "HideBottom", null, Color.black);
-            Anchor(_hideTop.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 0f));
-            Anchor(_hideBottom.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 0f));
 
             var play = new GameObject("Play", typeof(RectTransform), typeof(CanvasGroup));
             play.transform.SetParent(root, false);
@@ -110,22 +114,9 @@ namespace CheckoutDay6
             _ringFill.fillOrigin = (int)Image.Origin360.Top;
             _ringFill.fillClockwise = true;
 
-            // Note reading.
-            _notePanel = new GameObject("Note", typeof(RectTransform));
-            _notePanel.transform.SetParent(root, false);
-            Stretch((RectTransform)_notePanel.transform);
-            var dim = MakeImage((RectTransform)_notePanel.transform, "Dim", null, new Color(0f, 0f, 0f, 0.72f));
-            Stretch(dim.rectTransform);
-            var paper = MakeImage((RectTransform)_notePanel.transform, "Paper", null, new Color(0.86f, 0.82f, 0.72f));
-            Anchor(paper.rectTransform, Center, Center, Center, new Vector2(0f, 10f), new Vector2(820f, 820f));
-            _noteTitle = MakeText(paper.rectTransform, "Title", 30, TextAnchor.UpperLeft, new Color(0.16f, 0.13f, 0.1f), false);
-            Anchor(_noteTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(-120f, 48f));
-            _noteBody = MakeText(paper.rectTransform, "Body", 26, TextAnchor.UpperLeft, new Color(0.18f, 0.15f, 0.12f), false);
-            _noteBody.lineSpacing = 1.35f;
-            Anchor(_noteBody.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -120f), new Vector2(-120f, -180f));
-            _noteHint = MakeText((RectTransform)_notePanel.transform, "Hint", 22, TextAnchor.MiddleCenter, new Color(0.8f, 0.78f, 0.74f));
-            Anchor(_noteHint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(800f, 40f));
-            _noteHint.text = "E 或 Esc　放下";
+            // The paper itself is in the player's hand; all the HUD adds is how to put it down.
+            _noteHint = MakeText(root, "NoteHint", 22, TextAnchor.MiddleCenter, new Color(0.8f, 0.78f, 0.74f));
+            Anchor(_noteHint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 48f), new Vector2(800f, 40f));
 
             // Fades and full-screen text sit on top.
             _fade = MakeImage(root, "Fade", null, Color.black);
@@ -139,8 +130,22 @@ namespace CheckoutDay6
             _centerSmall = MakeText(root, "CenterSmall", 26, TextAnchor.UpperCenter, new Color(0.8f, 0.78f, 0.74f));
             _centerSmall.lineSpacing = 1.4f;
             Anchor(_centerSmall.rectTransform, Center, Center, Center, new Vector2(0f, -110f), new Vector2(1300f, 320f));
+        }
 
-            _notePanel.SetActive(false);
+        private static Sprite MakeSideWash(Color tint)
+        {
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float fx = 1f - (x + 0.5f) / n;
+                    float fy = 1f - Mathf.Abs((y + 0.5f) / n * 2f - 1f) * 0.35f;
+                    tex.SetPixel(x, y, new Color(tint.r, tint.g, tint.b, fx * fx * fy));
+                }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
         }
 
         private static readonly Vector2 Center = new Vector2(0.5f, 0.5f);
@@ -249,13 +254,14 @@ namespace CheckoutDay6
             if (gm == null || Player == null) return;
             float dt = Time.unscaledDeltaTime;
 
-            bool modal = gm.IsReadingNote || gm.IsPaused || gm.IsEnded || gm.IsDead;
+            bool modal = gm.IsPaused || gm.IsEnded || gm.IsDead;
             _playGroup.alpha = Mathf.MoveTowards(_playGroup.alpha, modal ? 0f : 1f, dt * 6f);
 
             // Dot and prompt.
             string prompt = Interactor != null ? Interactor.PrimaryPrompt : "";
             _prompt.text = prompt;
-            _dot.color = new Color(1f, 1f, 1f, Player.IsHiding ? 0f : (string.IsNullOrEmpty(prompt) ? 0.35f : 0.9f));
+            bool handsBusy = Player.IsHiding || gm.IsReadingNote || Player.Scripted || Player.Frozen;
+            _dot.color = new Color(1f, 1f, 1f, handsBusy ? 0f : (string.IsNullOrEmpty(prompt) ? 0.35f : 0.9f));
 
             // Subtitles.
             if (gm.HasLine)
@@ -301,24 +307,22 @@ namespace CheckoutDay6
             float hurt = 1f - Mathf.Clamp01(Player.Health / Player.MaxHealth);
             float pulse = hurt > 0.4f ? 0.12f * Mathf.Sin(Time.unscaledTime * 4.5f) : 0f;
             SetAlpha(_damage, Mathf.Clamp01(hurt * 0.75f + pulse * hurt + Player.LastDamageFlash * 0.8f));
+            float sideFlash = Player.LastDamageFlash * Player.LastDamageFlash;
+            SetAlpha(_damageLeft, sideFlash * Mathf.Clamp01(-Player.LastDamageSide) * 0.9f);
+            SetAlpha(_damageRight, sideFlash * Mathf.Clamp01(Player.LastDamageSide) * 0.9f);
 
-            // Hiding. In a wardrobe the louvred doors do the work and the screen only darkens at
-            // the edges; in a crate there is nothing to look through but one gap between boards.
+            // Hiding. The louvred doors and the gaps between the crate's boards are real, so
+            // all the screen adds is the dark closing in once the player is shut inside.
             if (Player.IsHiding && Player.CurrentHidingSpot != null)
                 _hideInCrate = Player.CurrentHidingSpot.SpotType == HidingType.WoodenCrate;
-            _hideAmount = Mathf.MoveTowards(_hideAmount, Player.IsHiding ? 1f : 0f, dt * 4f);
-            SetAlpha(_hideDark, _hideAmount * (_hideInCrate ? 0.9f : 0.8f));
-            float bar = _hideAmount * (_hideInCrate ? 455f : 0f);
-            _hideTop.rectTransform.sizeDelta = new Vector2(0f, bar);
-            _hideBottom.rectTransform.sizeDelta = new Vector2(0f, bar);
+            _hideAmount = Mathf.MoveTowards(_hideAmount, Player.IsConcealed ? 1f : 0f, dt * 3f);
+            SetAlpha(_hideDark, _hideAmount * (_hideInCrate ? 0.85f : 0.8f));
 
-            // Note.
-            if (_notePanel.activeSelf != gm.IsReadingNote) _notePanel.SetActive(gm.IsReadingNote);
-            if (gm.IsReadingNote)
-            {
-                _noteTitle.text = gm.NoteTitle;
-                _noteBody.text = gm.NoteBody;
-            }
+            // Note: only the hint, once the paper is up.
+            bool hint = gm.NoteReady && !modal;
+            _noteHintAlpha = Mathf.MoveTowards(_noteHintAlpha, hint ? 1f : 0f, dt * 3f);
+            if (hint) _noteHint.text = gm.NoteWillBeKept ? "E　折好带走" : "E　放回去";
+            SetAlpha(_noteHint, _noteHintAlpha * 0.85f);
 
             // Fades, title card and full-screen states.
             float fade = 0f;
@@ -332,9 +336,14 @@ namespace CheckoutDay6
             }
             if (gm.IsDead)
             {
-                fade = 0.82f;
-                big = "你没能撑过这一夜";
-                small = gm.DeathReason + "\n\nR　从上一个检查点重试";
+                // The fall first, then the dark, then the words.
+                float age = gm.DeathAge;
+                fade = Mathf.SmoothStep(0f, 0.86f, Mathf.InverseLerp(0.7f, 2.2f, age));
+                if (age > 2.0f)
+                {
+                    big = "你没能撑过这一夜";
+                    small = gm.DeathReason + "\n\nR　从上一个检查点重试";
+                }
             }
             else if (gm.IsEnded)
             {

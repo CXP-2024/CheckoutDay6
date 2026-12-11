@@ -30,6 +30,14 @@ namespace CheckoutDay6
                 return;
             }
 
+            // Hands full or body mid-move: nothing to offer until it is done.
+            if (_player.Scripted || _player.Frozen || (_player.Actions != null && _player.Actions.Busy))
+            {
+                CurrentTarget = null;
+                PrimaryPrompt = "";
+                return;
+            }
+
             if (_player.IsHiding)
             {
                 CurrentTarget = null;

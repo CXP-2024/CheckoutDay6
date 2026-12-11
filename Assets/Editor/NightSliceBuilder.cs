@@ -62,8 +62,8 @@ namespace CheckoutDay6.Editor
         private static Opening DoorAt(float s, float leafWidth = DoorW) => new Opening { S = s, W = leafWidth + Frame * 2f };
         private static Opening WindowAt(float s) => new Opening { S = s, W = WinW, Window = true };
 
-        private static Transform _geo, _props, _lights, _doors, _marks, _views;
-        private static Material _cap, _trimWood, _doorWood, _furnitureWood, _brass, _darkMetal, _paper, _fabricWhite, _fabricDark, _glass, _signMat;
+        private static Transform _geo, _props, _dyn, _lights, _doors, _marks, _views;
+        private static Material _crateWood, _cap, _trimWood, _doorWood, _furnitureWood, _brass, _darkMetal, _paper, _fabricWhite, _fabricDark, _glass, _signMat;
         private static Finish _fNone, _fCorridor, _fDorm, _fGuest, _fService, _fArchive;
         private static readonly StringBuilder Report = new StringBuilder();
         private static readonly List<NavMeshBuildMarkup> NavIgnore = new List<NavMeshBuildMarkup>();
@@ -81,6 +81,9 @@ namespace CheckoutDay6.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             _geo = Group("Geometry");
             _props = Group("Props");
+            // Things that move at run time (cupboard doors, lids, papers, pickups) must stay
+            // out of the static batch that "Props" is baked into.
+            _dyn = Group("Dynamic");
             _lights = Group("Lights");
             _doors = Group("Doors");
             _marks = Group("Markers");
@@ -185,6 +188,7 @@ namespace CheckoutDay6.Editor
             _cap = SliceKit.Plain("Cap", new Color(0.05f, 0.05f, 0.055f), 0.05f);
             _trimWood = SliceKit.Textured("TrimWood", "walnut_veneer", 0.9f, new Color(0.42f, 0.33f, 0.27f), 0.32f, 0.6f);
             _doorWood = SliceKit.Textured("DoorWood", "wooden_panels", 1.0f, new Color(0.62f, 0.5f, 0.42f), 0.3f);
+            _crateWood = SliceKit.Textured("CrateWood", "wood_floor_worn", 0.8f, new Color(0.66f, 0.54f, 0.4f), 0.12f);
             _furnitureWood = SliceKit.Textured("FurnitureWood", "walnut_veneer", 1.2f, new Color(0.55f, 0.45f, 0.38f), 0.28f, 0.6f);
             _brass = SliceKit.Plain("Brass", new Color(0.62f, 0.5f, 0.28f), 0.62f, 0.9f);
             _darkMetal = SliceKit.Plain("DarkMetal", new Color(0.12f, 0.12f, 0.13f), 0.5f, 0.8f);
@@ -445,12 +449,16 @@ namespace CheckoutDay6.Editor
             leaf.GetComponent<BoxCollider>().size = new Vector3(width + 0.012f, DoorH + 0.02f, leafT);
             leaf.AddComponent<SoundBlocker>().Transmission = 0.7f;
 
+            // Lever handles turn on their own spindle, one per face; index 0 is the +Z face.
+            var levers = new List<Transform>();
             foreach (float s in new[] { 1f, -1f })
             {
                 float hx = width - 0.09f;
                 SliceKit.Piece("Rose", pivot, new Vector3(hx, 1.02f, s * (leafT * 0.5f + 0.006f)), new Vector3(0.05f, 0.16f, 0.012f), _brass);
-                SliceKit.Piece("Stem", pivot, new Vector3(hx, 1.04f, s * (leafT * 0.5f + 0.03f)), new Vector3(0.018f, 0.018f, 0.05f), _brass);
-                SliceKit.Piece("Lever", pivot, new Vector3(hx - 0.05f, 1.04f, s * (leafT * 0.5f + 0.05f)), new Vector3(0.12f, 0.02f, 0.018f), _brass);
+                var spindle = Child(pivot, "Handle", new Vector3(hx, 1.04f, s * (leafT * 0.5f + 0.03f)));
+                SliceKit.Piece("Stem", spindle, Vector3.zero, new Vector3(0.018f, 0.018f, 0.05f), _brass);
+                SliceKit.Piece("Lever", spindle, new Vector3(-0.05f, 0f, s * 0.02f), new Vector3(0.12f, 0.02f, 0.018f), _brass);
+                levers.Add(spindle);
             }
 
             // Number / name plate at eye level on the corridor side.
@@ -487,6 +495,7 @@ namespace CheckoutDay6.Editor
             var door = root.gameObject.AddComponent<DoorInteractable>();
             door.DoorName = label.Length <= 3 ? label + " 房门" : label + "的门";
             door.HingePivot = pivot;
+            door.Levers = levers.ToArray();
             door.Width = width;
             door.Lock = doorLock;
             door.SealedSpeaker = sealedSpeaker;
@@ -511,23 +520,38 @@ namespace CheckoutDay6.Editor
             SliceKit.Piece("Top", root, new Vector3(0f, ht - 0.015f, 0f), new Vector3(w, 0.03f, d), _furnitureWood);
             SliceKit.Piece("Crown", root, new Vector3(0f, ht + 0.025f, 0.01f), new Vector3(w + 0.05f, 0.05f, d + 0.03f), _trimWood);
             SliceKit.Piece("Plinth", root, new Vector3(0f, 0.04f, 0f), new Vector3(w, 0.08f, d), _trimWood);
+            SliceKit.Piece("Floor", root, new Vector3(0f, 0.085f, 0f), new Vector3(w - 0.05f, 0.01f, d - 0.03f), _furnitureWood);
+
+            // The doors really open. They hang on their own root outside the static batch.
+            var doors = new GameObject(name + "_Doors").transform;
+            doors.SetParent(_dyn, false);
+            doors.SetPositionAndRotation(root.position, root.rotation);
+
             float dh = ht - 0.13f;
             // Louvred doors: from inside, the player really does look out between the slats.
             float dw = w * 0.5f - 0.016f, dz = d * 0.5f - 0.011f, y0 = 0.09f;
             const float stile = 0.045f, rail = 0.07f, pitch = 0.054f;
+            var leaf = new Dictionary<float, Transform>();
+            var outer = new Dictionary<float, Transform>();
+            var inner = new Dictionary<float, Transform>();
             foreach (float s in new[] { -1f, 1f })
             {
                 float cx = s * (w * 0.25f - 0.002f);
-                SliceKit.Piece("StileA", root, new Vector3(cx - dw * 0.5f + stile * 0.5f, y0 + dh * 0.5f, dz), new Vector3(stile, dh, 0.022f), _doorWood);
-                SliceKit.Piece("StileB", root, new Vector3(cx + dw * 0.5f - stile * 0.5f, y0 + dh * 0.5f, dz), new Vector3(stile, dh, 0.022f), _doorWood);
-                SliceKit.Piece("RailBottom", root, new Vector3(cx, y0 + rail * 0.5f, dz), new Vector3(dw - stile * 2f, rail, 0.022f), _doorWood);
-                SliceKit.Piece("RailTop", root, new Vector3(cx, y0 + dh - rail * 0.5f, dz), new Vector3(dw - stile * 2f, rail, 0.022f), _doorWood);
+                Vector3 hp = new Vector3(s * (w * 0.5f - 0.006f), 0f, dz);
+                var hinge = Child(doors, s < 0f ? "DoorA" : "DoorB", hp);
+                SliceKit.Piece("StileA", hinge, new Vector3(cx - dw * 0.5f + stile * 0.5f, y0 + dh * 0.5f, dz) - hp, new Vector3(stile, dh, 0.022f), _doorWood);
+                SliceKit.Piece("StileB", hinge, new Vector3(cx + dw * 0.5f - stile * 0.5f, y0 + dh * 0.5f, dz) - hp, new Vector3(stile, dh, 0.022f), _doorWood);
+                SliceKit.Piece("RailBottom", hinge, new Vector3(cx, y0 + rail * 0.5f, dz) - hp, new Vector3(dw - stile * 2f, rail, 0.022f), _doorWood);
+                SliceKit.Piece("RailTop", hinge, new Vector3(cx, y0 + dh - rail * 0.5f, dz) - hp, new Vector3(dw - stile * 2f, rail, 0.022f), _doorWood);
                 for (float y = y0 + rail + pitch * 0.5f; y < y0 + dh - rail - pitch * 0.4f; y += pitch)
                 {
-                    var slat = SliceKit.Piece("Slat", root, new Vector3(cx, y, dz), new Vector3(dw - stile * 2f, 0.027f, 0.006f), _doorWood);
+                    var slat = SliceKit.Piece("Slat", hinge, new Vector3(cx, y, dz) - hp, new Vector3(dw - stile * 2f, 0.027f, 0.006f), _doorWood);
                     slat.transform.localRotation = Quaternion.Euler(-38f, 0f, 0f);
                 }
-                SliceKit.Piece("Knob", root, new Vector3(s * 0.045f, 1.02f, d * 0.5f + 0.012f), new Vector3(0.022f, 0.09f, 0.022f), _brass);
+                SliceKit.Piece("Knob", hinge, new Vector3(s * 0.045f, 1.02f, d * 0.5f + 0.012f) - hp, new Vector3(0.022f, 0.09f, 0.022f), _brass);
+                leaf[s] = hinge;
+                outer[s] = Child(hinge, "GripOutside", new Vector3(s * 0.05f, 1.06f, d * 0.5f + 0.03f) - hp);
+                inner[s] = Child(hinge, "GripInside", new Vector3(s * 0.07f, 1.18f, dz - 0.03f) - hp);
             }
             var box = root.gameObject.AddComponent<BoxCollider>();
             box.center = new Vector3(0f, ht * 0.5f, 0f);
@@ -539,30 +563,91 @@ namespace CheckoutDay6.Editor
             spot.EyeHeight = 1.45f;
             spot.EntryNoiseRadius = 4.5f;
             spot.HidePoint = Child(root, "HidePoint", new Vector3(0f, 0f, 0.05f));
-            spot.ExitPoint = Child(root, "ExitPoint", new Vector3(0f, 0f, d * 0.5f + 0.55f));
+            spot.ExitPoint = Child(root, "ExitPoint", new Vector3(0f, 0f, d * 0.5f + 0.62f));
             spot.CheckPoint = Child(root, "CheckPoint", new Vector3(0f, 0f, d * 0.5f + 0.9f));
+            // Each leaf swings outward: the one hinged on -X turns one way, its twin the other.
+            spot.Leaves = new[] { leaf[-1f], leaf[1f] };
+            spot.LeafOpenEuler = new[] { new Vector3(0f, -104f, 0f), new Vector3(0f, 104f, 0f) };
+            // Left hand first. Standing in front and facing the wardrobe, the left hand is on
+            // its +X side; standing inside and facing out, on its -X side.
+            spot.OuterGrips = new[] { outer[1f], outer[-1f] };
+            spot.InnerGrips = new[] { inner[-1f], inner[1f] };
             return spot;
         }
 
+        /// <summary>
+        /// A packing crate nailed together from boards, with a hinged lid and one wider gap
+        /// between the boards at eye level for whoever is crouched inside. Front is +Z.
+        /// </summary>
         private static HidingSpot HideCrate(string name, float x, float z, float yaw)
         {
-            var root = SliceKit.Prop("wooden_crate_02", _props, new Vector3(x, 0f, z), yaw, 1.8f);
-            root.name = name;
-            var size = root.GetComponent<BoxCollider>().size;
-            var spot = root.AddComponent<HidingSpot>();
+            const float w = 1.2f, d = 0.82f, t = 0.022f, board = 0.15f, gap = 0.014f, slit = 0.04f, post = 0.045f;
+            var root = new GameObject(name).transform;
+            root.SetParent(_props, false);
+            root.position = new Vector3(x, 0f, z);
+            root.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            float y = 0.02f, eye = 0.5f;
+            for (int i = 0; i < 5; i++)
+            {
+                float cy = y + board * 0.5f;
+                // Boards are not all cut to the same length.
+                float trim = (i % 2 == 0 ? 0.0f : 0.012f);
+                SliceKit.Piece("BoardF", root, new Vector3(0f, cy, d * 0.5f - t * 0.5f), new Vector3(w - trim, board, t), _crateWood);
+                SliceKit.Piece("BoardB", root, new Vector3(0f, cy, -d * 0.5f + t * 0.5f), new Vector3(w - trim, board, t), _crateWood);
+                SliceKit.Piece("BoardL", root, new Vector3(-w * 0.5f + t * 0.5f, cy, 0f), new Vector3(t, board, d - t * 2f), _crateWood);
+                SliceKit.Piece("BoardR", root, new Vector3(w * 0.5f - t * 0.5f, cy, 0f), new Vector3(t, board, d - t * 2f), _crateWood);
+                y += board;
+                if (i == 2)
+                {
+                    eye = y + slit * 0.5f;
+                    y += slit;
+                }
+                else
+                {
+                    y += gap;
+                }
+            }
+            float top = y - gap;
+            foreach (float sx in new[] { -1f, 1f })
+                foreach (float sz in new[] { -1f, 1f })
+                    SliceKit.Piece("Post", root, new Vector3(sx * (w * 0.5f - t - post * 0.5f), top * 0.5f, sz * (d * 0.5f - t - post * 0.5f)), new Vector3(post, top, post), _crateWood);
+            SliceKit.Piece("Bottom", root, new Vector3(0f, 0.012f, 0f), new Vector3(w - 0.01f, 0.022f, d - 0.01f), _crateWood);
+
+            // Lid: five boards on two battens, hinged along the back edge.
+            var lidRoot = new GameObject(name + "_Lid").transform;
+            lidRoot.SetParent(_dyn, false);
+            lidRoot.SetPositionAndRotation(root.position, root.rotation);
+            var hinge = Child(lidRoot, "Hinge", new Vector3(0f, top + 0.004f, -d * 0.5f - 0.012f));
+            float lidD = d + 0.03f, lidBoard = lidD / 5f;
+            for (int i = 0; i < 5; i++)
+                SliceKit.Piece("LidBoard", hinge, new Vector3(0f, t * 0.5f, lidBoard * (i + 0.5f)), new Vector3(w + 0.03f, t, lidBoard - 0.007f), _crateWood);
+            foreach (float sx in new[] { -0.36f, 0.36f })
+                SliceKit.Piece("Batten", hinge, new Vector3(sx, -0.011f, lidD * 0.5f + 0.006f), new Vector3(0.075f, 0.022f, d - 0.14f), _crateWood);
+
+            var box = root.gameObject.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, (top + 0.03f) * 0.5f, 0f);
+            box.size = new Vector3(w, top + 0.03f, d);
+
+            var spot = root.gameObject.AddComponent<HidingSpot>();
             spot.DisplayName = "木箱";
             spot.SpotType = HidingType.WoodenCrate;
-            spot.EyeHeight = 0.6f;
+            spot.EyeHeight = eye;
             spot.EntryNoiseRadius = 6.5f;
-            // Climb in and out over the long side.
-            bool longX = size.x >= size.z;
-            Vector3 side = longX ? Vector3.forward : Vector3.right;
-            float half = (longX ? size.z : size.x) * 0.5f;
-            spot.HidePoint = Child(root.transform, "HidePoint", Vector3.zero);
-            spot.HidePoint.localRotation = Quaternion.LookRotation(side);
-            spot.ExitPoint = Child(root.transform, "ExitPoint", side * (half + 0.55f));
-            spot.ExitPoint.localRotation = Quaternion.LookRotation(side);
-            spot.CheckPoint = Child(root.transform, "CheckPoint", side * (half + 0.9f));
+            spot.HidePoint = Child(root, "HidePoint", new Vector3(0f, 0f, -0.04f));
+            spot.ExitPoint = Child(root, "ExitPoint", new Vector3(0f, 0f, d * 0.5f + 0.6f));
+            spot.CheckPoint = Child(root, "CheckPoint", new Vector3(0f, 0f, d * 0.5f + 0.9f));
+            spot.Leaves = new[] { hinge };
+            // Front edge up and back.
+            spot.LeafOpenEuler = new[] { new Vector3(-80f, 0f, 0f) };
+            var front = Child(hinge, "GripOutside", new Vector3(0.16f, 0f, lidD + 0.01f));
+            spot.OuterGrips = new[] { front, front };
+            spot.InnerGrips = new[]
+            {
+                Child(hinge, "GripInsideL", new Vector3(-0.14f, -0.02f, lidD * 0.62f)),
+                Child(hinge, "GripInsideR", new Vector3(0.14f, -0.02f, lidD * 0.62f))
+            };
+            Report.AppendLine($"crate {name}: top {top:F3}, eye slit at {eye:F3}");
             return spot;
         }
 
@@ -593,16 +678,23 @@ namespace CheckoutDay6.Editor
             var box = root.gameObject.AddComponent<BoxCollider>();
             box.center = new Vector3(0f, 0.3f, 0f);
             box.size = new Vector3(2.0f, 0.6f, 0.95f);
-            root.gameObject.AddComponent<BedInteractable>();
+            var bed = root.gameObject.AddComponent<BedInteractable>();
+            // Head on the pillow, feet toward +X.
+            bed.Pillow = Child(root, "PillowPoint", new Vector3(-0.62f, 0.6f, 0f));
+            bed.Pillow.localRotation = Quaternion.Euler(0f, 90f, 0f);
         }
 
-        private static GameObject Paper(string name, Vector3 pos, float yaw)
+        /// <summary>A loose sheet with its text baked onto the upper face. Lies flat, long side along local Z.</summary>
+        private static GameObject Paper(string name, Vector3 pos, float yaw, Vector2 size, Material face)
         {
-            var go = SliceKit.Piece(name, _props, Vector3.zero, new Vector3(0.21f, 0.004f, 0.297f), _paper);
+            var go = new GameObject(name);
+            go.transform.SetParent(_dyn, false);
             go.transform.position = pos + Vector3.up * 0.002f;
             go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = SliceKit.Register(SliceFx.Sheet(size, "Sheet_" + name));
+            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { face, _paper };
             var box = go.AddComponent<BoxCollider>();
-            box.size = new Vector3(0.3f, 0.08f, 0.38f);
+            box.size = new Vector3(size.x + 0.09f, 0.08f, size.y + 0.08f);
             box.center = new Vector3(0f, 0.03f, 0f);
             NavIgnore.Add(new NavMeshBuildMarkup { root = go.transform, ignoreFromBuild = true });
             return go;
@@ -631,17 +723,22 @@ namespace CheckoutDay6.Editor
             SliceKit.Prop("vintage_suitcase", _props, new Vector3(-4.55f, 0f, -9.75f), 10f, 0.42f);
             SliceKit.Prop("metal_toolbox", _props, new Vector3(-6.8f, 0.0f, -6.9f), 70f);
 
-            var note = Paper("Note_Warning", new Vector3(-2.82f, 0.95f, -7.35f), 82f).AddComponent<NoteInteractable>();
-            note.NoteId = "warning";
-            note.Title = "压在台灯下面的纸条";
-            note.Prompt = "[E] 看纸条";
-            note.Body =
+            const string warningTitle = "压在台灯下面的纸条";
+            string warningBody =
                 "给下一个来顶班的人：\n\n" +
                 "别信管家说的“提前离职”。我没走成。\n\n" +
                 "夜里别在走廊上跑，穿黑衣服的那个听得见。他开枪之前会先喊话、先瞄准，那一两秒就是你的命——躲到拐角后面去，让他看不见你。\n\n" +
                 "布草间最里面那排架子，床单底下，我藏了一把档案室的备用钥匙。去看看六号那天的安排，看完你就明白我为什么要跑。\n\n" +
                 "路过 008 的时候蹲下来走。里面的东西听得见脚步。\n\n" +
                 "——还没来得及走的人";
+            var warningSize = new Vector2(0.17f, 0.24f);
+            var warningFace = SliceFx.BakeNote("warning", SliceFx.NoteStyle.Handwritten, warningTitle, warningBody, Report);
+            var note = Paper("Note_Warning", new Vector3(-2.82f, 0.95f, -7.35f), 82f, warningSize, warningFace).AddComponent<NoteInteractable>();
+            note.NoteId = "warning";
+            note.Title = warningTitle;
+            note.Prompt = "[E] 拿起纸条";
+            note.Size = warningSize;
+            note.Body = warningBody;
         }
 
         private static void FurnishLinen()
@@ -688,27 +785,31 @@ namespace CheckoutDay6.Editor
             LinenStack(new Vector3(-4.62f, boardHigh, 0.7f), 90f, 3);
 
             // The hidden key: far shelf, half under a sheet.
-            var key = new GameObject("Pickup_ServiceKey").transform;
-            key.SetParent(_props, false);
+            var keySpot = new GameObject("Pickup_ServiceKey").transform;
+            keySpot.SetParent(_dyn, false);
             // At the front edge of the board: the shelf unit has one box collider around all of it,
             // so the key's own collider has to stick out of that box to be reachable.
-            key.position = new Vector3(-4.46f, boardHigh, -2.43f);
-            key.rotation = Quaternion.Euler(0f, 15f, 0f);
+            keySpot.position = new Vector3(-4.46f, boardHigh, -2.43f);
+            keySpot.rotation = Quaternion.Euler(0f, 15f, 0f);
+            // The key and its tag leave in the player's hand; the sheet it was under stays.
+            var key = Child(keySpot, "Key", Vector3.zero);
             SliceKit.Piece("Shaft", key, new Vector3(0.035f, 0.004f, 0f), new Vector3(0.07f, 0.008f, 0.01f), _brass);
             SliceKit.Piece("Bit", key, new Vector3(0.062f, 0.004f, 0.01f), new Vector3(0.016f, 0.008f, 0.014f), _brass);
             SliceKit.Piece("Bow", key, new Vector3(-0.014f, 0.004f, 0f), new Vector3(0.034f, 0.008f, 0.034f), _brass);
             // A paper tag big enough to catch the torch from across the room.
             SliceKit.Piece("Tag", key, new Vector3(-0.075f, 0.003f, 0.02f), new Vector3(0.085f, 0.004f, 0.05f), _paper);
             // The sheet it was hidden under, pulled half aside.
-            var sheet = SliceKit.Piece("Sheet", key, new Vector3(0.1f, 0.02f, -0.12f), new Vector3(0.36f, 0.04f, 0.26f), _fabricWhite);
+            var sheet = SliceKit.Piece("Sheet", keySpot, new Vector3(0.1f, 0.02f, -0.12f), new Vector3(0.36f, 0.04f, 0.26f), _fabricWhite);
             sheet.transform.localRotation = Quaternion.Euler(0f, -12f, 0f);
-            var kb = key.gameObject.AddComponent<BoxCollider>();
+            var kb = keySpot.gameObject.AddComponent<BoxCollider>();
             kb.size = new Vector3(0.24f, 0.12f, 0.3f);
             kb.center = new Vector3(0f, 0.04f, 0.02f);
-            var pick = key.gameObject.AddComponent<PickupInteractable>();
+            var pick = keySpot.gameObject.AddComponent<PickupInteractable>();
             pick.Item = ItemId.ServiceKey;
             pick.Prompt = "[E] 拿走钥匙";
             pick.PersistId = "service_key";
+            pick.Carried = key;
+            pick.GripSize = 0.012f;
         }
 
         private static void FurnishArchive()
@@ -721,15 +822,8 @@ namespace CheckoutDay6.Editor
             SliceKit.Prop("WoodenChair_01", _props, new Vector3(2.7f, 0f, -1.75f), 180f, 0.55f);
             Wardrobe("Spot_ArchiveCabinet", 4.1f, 2.6f, 180f, "立柜");
 
-            var notice = Paper("Note_SealNotice", new Vector3(2.55f, 0.95f, -2.52f), -8f).AddComponent<NoteInteractable>();
-            notice.NoteId = "seal_notice";
-            notice.Title = "内部通知　不得张贴";
-            notice.Prompt = "[E] 看这份通知";
-            notice.TakenAfterRead = true;
-            notice.PersistId = "seal_notice";
-            notice.NoiseOnTake = 14f;
-            notice.LineOnTake = "（抽屉被带了一下，哐地一声撞回去。太响了。）";
-            notice.Body =
+            const string noticeTitle = "内部通知　不得张贴";
+            string noticeBody =
                 "事由：第六日封楼安排\n\n" +
                 "一、第六日 18:00 起，本楼全部出入口执行物理封闭。\n\n" +
                 "二、撤离名单：管理层 4 人，疗程医师 2 人，疗程记录与样本全部随行。\n\n" +
@@ -737,6 +831,18 @@ namespace CheckoutDay6.Editor
                 "四、夜班提神茶照常向留守员工供应，剂量按对照组方案执行，直至封楼。\n\n" +
                 "五、008 房按“已退房”登记，不再另行处置。\n\n" +
                 "　　　　　　　　　　　　　　　　管家办公室";
+            var noticeSize = new Vector2(0.21f, 0.297f);
+            var noticeFace = SliceFx.BakeNote("seal_notice", SliceFx.NoteStyle.Official, noticeTitle, noticeBody, Report);
+            var notice = Paper("Note_SealNotice", new Vector3(2.55f, 0.95f, -2.52f), -8f, noticeSize, noticeFace).AddComponent<NoteInteractable>();
+            notice.NoteId = "seal_notice";
+            notice.Title = noticeTitle;
+            notice.Prompt = "[E] 拿起这份通知";
+            notice.Size = noticeSize;
+            notice.TakenAfterRead = true;
+            notice.PersistId = "seal_notice";
+            notice.NoiseOnTake = 14f;
+            notice.LineOnTake = "（抽屉被带了一下，哐地一声撞回去。太响了。）";
+            notice.Body = noticeBody;
         }
 
         private static void FurnishPantry()
@@ -749,9 +855,10 @@ namespace CheckoutDay6.Editor
             SliceKit.Prop("wooden_crate_01", _props, new Vector3(6.6f, 0f, -6.1f), 80f);
             HideCrate("Spot_PantryCrate", 5.3f, -9.5f, 0f);
 
-            var med = SliceKit.Prop("medical_box", _props, new Vector3(4.9f, 0.55f, -7.6f), 20f);
+            var med = SliceKit.Prop("medical_box", _dyn, new Vector3(4.9f, 0.55f, -7.6f), 20f);
             med.name = "Pickup_Medkit";
             var pick = med.AddComponent<PickupInteractable>();
+            pick.GripSize = SliceKit.WorldBounds(med).size.y;
             pick.Item = ItemId.Medkit;
             pick.Prompt = "[E] 拿走医疗包";
             pick.PersistId = "medkit_pantry";
@@ -1042,15 +1149,367 @@ namespace CheckoutDay6.Editor
             var torch = NewLight("Flashlight", camGo.transform, Vector3.zero, LightType.Spot, new Color(1f, 0.95f, 0.86f), 55f, 20f, true);
             torch.transform.localPosition = new Vector3(0.16f, -0.14f, 0.08f);
             torch.transform.localRotation = Quaternion.identity;
-            torch.spotAngle = 62f;
-            torch.innerSpotAngle = 30f;
+            torch.spotAngle = 66f;
+            torch.innerSpotAngle = 16f;
             torch.gameObject.layer = 2;
 
             var fpc = go.AddComponent<FirstPersonController>();
             fpc.PlayerCamera = cam;
             fpc.Flashlight = torch;
-            go.AddComponent<PlayerInteractor>();
+            go.AddComponent<PlayerInteractor>().InteractRange = 2.0f;
+
+            // A faint fill by the eyes for reading: it is what "your eyes adjust" looks like.
+            var read = NewLight("ReadLight", camGo.transform, Vector3.zero, LightType.Point, new Color(1f, 0.93f, 0.82f), 0.5f, 1.2f, false);
+            read.transform.localPosition = new Vector3(0.05f, 0.06f, 0.04f);
+            read.enabled = false;
+            var actions = go.AddComponent<PlayerActions>();
+            actions.ReadLight = read;
+            // The page lights itself while held; this only keeps the hand from going black, and any more bleaches it.
+            actions.ReadLightIntensity = 0.16f;
+
+            fpc.Arms = BuildViewArms(camGo.transform, cam, fpc, torch);
             return fpc;
+        }
+
+        private static readonly (HumanBodyBones first, string biped)[] LeftFingerBones =
+        {
+            (HumanBodyBones.LeftThumbProximal, "L Finger0"), (HumanBodyBones.LeftIndexProximal, "L Finger1"),
+            (HumanBodyBones.LeftMiddleProximal, "L Finger2"), (HumanBodyBones.LeftRingProximal, "L Finger3"),
+            (HumanBodyBones.LeftLittleProximal, "L Finger4")
+        };
+
+        private static readonly (HumanBodyBones first, string biped)[] RightFingerBones =
+        {
+            (HumanBodyBones.RightThumbProximal, "R Finger0"), (HumanBodyBones.RightIndexProximal, "R Finger1"),
+            (HumanBodyBones.RightMiddleProximal, "R Finger2"), (HumanBodyBones.RightRingProximal, "R Finger3"),
+            (HumanBodyBones.RightLittleProximal, "R Finger4")
+        };
+
+        /// <summary>
+        /// The player's own arms: a ready-made staff character hung from the camera with its
+        /// head shrunk away at run time. <see cref="ViewArms"/> poses the arms by limb IK and
+        /// the fingers from poses baked here. The torch model sits in the right hand and carries the torch light.
+        /// </summary>
+        /// <summary>The same arms, alone, for the pose lab.</summary>
+        public static ViewArms LabArms(Transform camT, Camera cam, Light torch, StringBuilder report, IList<HandPoseBaker.Def> extraPoses)
+        {
+            Report.Clear();
+            ViewArms arms = BuildViewArms(camT, cam, null, torch, extraPoses);
+            report.Append(Report);
+            return arms;
+        }
+
+        /// <summary>
+        /// Removes the loose parts that hang off a prop (a torch's wrist strap): every separate
+        /// shell of the mesh that reaches well outside the body it is tied to.
+        /// </summary>
+        private static void StripDangling(GameObject model)
+        {
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>())
+            {
+                Mesh src = mf.sharedMesh;
+                if (src == null) continue;
+                Vector3[] v = src.vertices;
+                int n = v.Length;
+                if (n == 0) continue;
+                var parent = new int[n];
+                for (int i = 0; i < n; i++) parent[i] = i;
+                int Find(int i)
+                {
+                    while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+                    return i;
+                }
+                void Union(int x, int y)
+                {
+                    x = Find(x); y = Find(y);
+                    if (x != y) parent[x] = y;
+                }
+                // Vertices split by a UV seam still belong to the same shell.
+                float q = 20000f / Mathf.Max(1e-6f, src.bounds.size.magnitude);
+                var seen = new Dictionary<Vector3Int, int>();
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3Int key = Vector3Int.RoundToInt(v[i] * q);
+                    if (seen.TryGetValue(key, out int j)) Union(i, j); else seen[key] = i;
+                }
+                var tris = new int[src.subMeshCount][];
+                for (int sm = 0; sm < src.subMeshCount; sm++)
+                {
+                    tris[sm] = src.GetTriangles(sm);
+                    for (int k = 0; k + 2 < tris[sm].Length; k += 3) { Union(tris[sm][k], tris[sm][k + 1]); Union(tris[sm][k], tris[sm][k + 2]); }
+                }
+                Vector3 size = src.bounds.size;
+                int ax = size.x >= size.y && size.x >= size.z ? 0 : (size.y >= size.z ? 1 : 2);
+                var shells = new Dictionary<int, Bounds>();
+                for (int i = 0; i < n; i++)
+                {
+                    int r = Find(i);
+                    if (shells.TryGetValue(r, out Bounds sb)) { sb.Encapsulate(v[i]); shells[r] = sb; }
+                    else shells[r] = new Bounds(v[i], Vector3.zero);
+                }
+                int body = -1;
+                float longest = -1f;
+                foreach (var kv in shells)
+                    if (kv.Value.size[ax] > longest) { longest = kv.Value.size[ax]; body = kv.Key; }
+                Vector3 centre = shells[body].center;
+                float Radial(Vector3 p)
+                {
+                    Vector3 d = p - centre;
+                    d[ax] = 0f;
+                    return d.magnitude;
+                }
+                var reach = new Dictionary<int, float>();
+                for (int i = 0; i < n; i++)
+                {
+                    int r = Find(i);
+                    float rad = Radial(v[i]);
+                    if (!reach.TryGetValue(r, out float was) || rad > was) reach[r] = rad;
+                }
+                float limit = reach[body] * 1.25f;
+                var drop = new HashSet<int>();
+                foreach (var kv in reach)
+                    if (kv.Key != body && kv.Value > limit) drop.Add(kv.Key);
+                Report.AppendLine($"prop {src.name}: {shells.Count} shells, body reaches {reach[body]:F4} from its centre line, {drop.Count} shells hang further out and are removed");
+                if (drop.Count == 0) continue;
+
+                var map = new int[n];
+                var keep = new List<int>();
+                for (int i = 0; i < n; i++)
+                {
+                    if (drop.Contains(Find(i))) { map[i] = -1; continue; }
+                    map[i] = keep.Count;
+                    keep.Add(i);
+                }
+                var m = new Mesh { name = src.name + "_trimmed", indexFormat = src.indexFormat };
+                List<T> Pick<T>(T[] from) => from != null && from.Length == n ? keep.ConvertAll(i => from[i]) : null;
+                m.SetVertices(Pick(v));
+                var normals = Pick(src.normals);
+                if (normals != null) m.SetNormals(normals);
+                var tangents = Pick(src.tangents);
+                if (tangents != null) m.SetTangents(tangents);
+                var uv = Pick(src.uv);
+                if (uv != null) m.SetUVs(0, uv);
+                m.subMeshCount = src.subMeshCount;
+                for (int sm = 0; sm < src.subMeshCount; sm++)
+                {
+                    var outTris = new List<int>();
+                    for (int k = 0; k + 2 < tris[sm].Length; k += 3)
+                    {
+                        int a0 = map[tris[sm][k]], a1 = map[tris[sm][k + 1]], a2 = map[tris[sm][k + 2]];
+                        if (a0 < 0 || a1 < 0 || a2 < 0) continue;
+                        outTris.Add(a0); outTris.Add(a1); outTris.Add(a2);
+                    }
+                    m.SetTriangles(outTris, sm);
+                }
+                m.RecalculateBounds();
+                mf.sharedMesh = SliceKit.Register(m);
+            }
+        }
+
+        private static ViewArms BuildViewArms(Transform camT, Camera cam, FirstPersonController fpc, Light torch, IList<HandPoseBaker.Def> extraPoses = null)
+        {
+            var rig = new GameObject("ViewArms") { layer = 2 };
+            rig.transform.SetParent(camT, false);
+            var arms = rig.AddComponent<ViewArms>();
+            arms.Cam = cam;
+            arms.Player = fpc;
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{AvatarDir}/Business_Male_02/Export/Business_Male_02.fbx");
+            if (prefab == null)
+            {
+                Report.AppendLine("WARNING no model for the player's arms; hands will not be shown");
+                return arms;
+            }
+            var body = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            body.name = "Body";
+            body.transform.SetParent(rig.transform, false);
+            body.transform.localPosition = Vector3.zero;
+            body.transform.localRotation = Quaternion.identity;
+            SliceKit.SetLayerRecursive(body, 2);
+            foreach (var smr in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                smr.updateWhenOffscreen = true;
+                // Hung from the camera, the body would throw a shadow that tilts with the view.
+                smr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            var anim = body.GetComponent<Animator>();
+            Transform Bone(HumanBodyBones b, string biped)
+            {
+                Transform t = anim != null && anim.isHuman ? anim.GetBoneTransform(b) : null;
+                return t != null ? t : FindDeep(body.transform, biped);
+            }
+            void Fill(ViewArms.Arm arm, bool left)
+            {
+                string p = left ? "L " : "R ";
+                arm.Upper = Bone(left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm, p + "UpperArm");
+                arm.Fore = Bone(left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm, p + "Forearm");
+                arm.Hand = Bone(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand, p + "Hand");
+                var chains = new[] { arm.Thumb, arm.Index, arm.Middle, arm.Ring, arm.Little };
+                var names = left ? LeftFingerBones : RightFingerBones;
+                for (int i = 0; i < 5; i++)
+                    for (int j = 0; j < 3; j++)
+                        chains[i][j] = Bone((HumanBodyBones)((int)names[i].first + j), names[i].biped + (j == 0 ? "" : j.ToString()));
+                int found = chains.Sum(c => c.Count(t => t != null));
+                Report.AppendLine($"view arms {(left ? "left" : "right")}: upper '{arm.Upper?.name}', fore '{arm.Fore?.name}', hand '{arm.Hand?.name}', {found}/15 finger bones");
+            }
+            Fill(arms.Left, true);
+            Fill(arms.Right, false);
+            arms.Body = body.transform;
+            // Finger poses come from the character's own Humanoid definition, not from a formula.
+            arms.Head = Bone(HumanBodyBones.Head, " Head");
+
+            if (arms.Left.Upper != null && arms.Right.Upper != null)
+            {
+                // Shoulders a hand's breadth below and behind the eyes.
+                Vector3 mid = camT.InverseTransformPoint((arms.Left.Upper.position + arms.Right.Upper.position) * 0.5f);
+                body.transform.localPosition = new Vector3(0f, -0.19f, -0.11f) - mid;
+                float span = Vector3.Distance(arms.Left.Upper.position, arms.Right.Upper.position);
+                float len = Vector3.Distance(arms.Left.Upper.position, arms.Left.Fore.position) + Vector3.Distance(arms.Left.Fore.position, arms.Left.Hand.position);
+                Vector3 palmDown = arms.Left.Middle[0] != null && arms.Left.Index[0] != null && arms.Left.Little[0] != null
+                    ? Vector3.Cross(arms.Left.Middle[0].position - arms.Left.Hand.position, arms.Left.Index[0].position - arms.Left.Little[0].position).normalized
+                    : Vector3.zero;
+                Report.AppendLine($"view arms: shoulder span {span:F3}, arm length {len:F3}, left palm normal vs body up {Mathf.Abs(Vector3.Dot(palmDown, body.transform.up)):F2} (1 = palms flat)");
+            }
+            // The bones stay where the solver puts them; the Animator must not touch them.
+            if (anim != null) anim.enabled = false;
+
+            // Torch: longest axis becomes +Z, the fatter end is the lens, the switch is on top,
+            // the grip is the origin. A plain barrel torch if there is one: it sits in a fist
+            // the way a box lantern with a carrying handle never will.
+            var torchRoot = new GameObject("Torch") { layer = 2 }.transform;
+            string torchId = AssetDatabase.LoadAssetAtPath<GameObject>($"{SliceKit.PropDir}/small_plastic_torch/small_plastic_torch_1k.fbx") != null ? "small_plastic_torch" : "vintage_flashlight";
+            var model = SliceKit.Prop(torchId, torchRoot, Vector3.zero, 0f, 1f, false);
+            bool barrelTorch = torchId == "small_plastic_torch";
+            // Its wrist strap would hang straight through the fingers.
+            if (barrelTorch) StripDangling(model);
+            List<Vector3> Points()
+            {
+                var pts = new List<Vector3>();
+                foreach (var mf in model.GetComponentsInChildren<MeshFilter>())
+                    if (mf.sharedMesh != null)
+                        foreach (var v in mf.sharedMesh.vertices) pts.Add(mf.transform.TransformPoint(v));
+                return pts;
+            }
+            Bounds Box(List<Vector3> pts)
+            {
+                var b = new Bounds(pts[0], Vector3.zero);
+                foreach (var p in pts) b.Encapsulate(p);
+                return b;
+            }
+            var points = Points();
+            if (points.Count > 0)
+            {
+                Bounds b = Box(points);
+                Vector3 axis = b.size.x >= b.size.y && b.size.x >= b.size.z ? Vector3.right : (b.size.y >= b.size.z ? Vector3.up : Vector3.forward);
+                Report.AppendLine($"torch model: {points.Count} vertices, size {b.size.x:F3} x {b.size.y:F3} x {b.size.z:F3}");
+                model.transform.rotation = Quaternion.FromToRotation(axis, Vector3.forward) * model.transform.rotation;
+                points = Points();
+                b = Box(points);
+                // Which end is the head? A strap or a switch can stick out as far as the
+                // reflector does, so compare how fat each end is on average around its own
+                // middle, not the farthest point from the centre line.
+                float EndRadius(float from, float to)
+                {
+                    var slice = points.FindAll(p =>
+                    {
+                        float along = Mathf.InverseLerp(b.min.z, b.max.z, p.z);
+                        return along >= from && along <= to;
+                    });
+                    if (slice.Count == 0) return 0f;
+                    Vector2 mid = Vector2.zero;
+                    foreach (var p in slice) mid += new Vector2(p.x, p.y);
+                    mid /= slice.Count;
+                    float sum = 0f;
+                    foreach (var p in slice) sum += (new Vector2(p.x, p.y) - mid).magnitude;
+                    return sum / slice.Count;
+                }
+                float rBack = EndRadius(0f, 0.18f), rFront = EndRadius(0.82f, 1f);
+                if (rBack > rFront) model.transform.RotateAround(b.center, Vector3.up, 180f);
+                float length = b.size.z;
+                // The barrel torch is made a hand's size: 18 cm long, a barrel that fingers close round.
+                float scale = barrelTorch ? 0.18f / length : length > 0.26f ? 0.22f / length : (length < 0.14f ? 0.18f / length : 1f);
+                model.transform.localScale *= scale;
+                points = Points();
+                b = Box(points);
+                float Along(Vector3 p) => Mathf.InverseLerp(b.min.z, b.max.z, p.z);
+                Vector2 mid2 = new Vector2(b.center.x, b.center.y);
+                float barrelRadius = 0.03f, switchOff = 0f;
+                if (barrelTorch)
+                {
+                    // The lens ring is a circle: its middle is the centre line of the whole torch.
+                    var ring = points.FindAll(p => Along(p) >= 0.9f);
+                    if (ring.Count > 8)
+                    {
+                        Bounds rb = Box(ring);
+                        mid2 = new Vector2(rb.center.x, rb.center.y);
+                    }
+                    var radii = new List<float>();
+                    foreach (var p in points)
+                    {
+                        float al = Along(p);
+                        if (al >= 0.14f && al <= 0.5f) radii.Add((new Vector2(p.x, p.y) - mid2).magnitude);
+                    }
+                    radii.Sort();
+                    if (radii.Count > 0) barrelRadius = radii[radii.Count / 2];
+                    // The switch is the one thing that stands proud of the barrel: turn it up,
+                    // where the thumb will be.
+                    Vector2 Bulge()
+                    {
+                        Vector2 sum = Vector2.zero;
+                        foreach (var p in points)
+                        {
+                            float al = Along(p);
+                            if (al < 0.2f || al > 0.8f) continue;
+                            Vector2 d = new Vector2(p.x, p.y) - mid2;
+                            float extra = d.magnitude - barrelRadius * 1.08f;
+                            if (extra > 0f) sum += d.normalized * extra;
+                        }
+                        return sum;
+                    }
+                    Vector2 bulge = Bulge();
+                    if (bulge.magnitude > 1e-5f)
+                    {
+                        model.transform.RotateAround(new Vector3(mid2.x, mid2.y, 0f), Vector3.forward, Vector2.SignedAngle(bulge, Vector2.up));
+                        points = Points();
+                        b = Box(points);
+                        switchOff = Vector2.Angle(Bulge(), Vector2.up);
+                    }
+                }
+                Vector3 grip = barrelTorch ? new Vector3(mid2.x, mid2.y, Mathf.Lerp(b.min.z, b.max.z, 0.36f)) : new Vector3(b.center.x, b.center.y, Mathf.Lerp(b.min.z, b.max.z, 0.42f));
+                model.transform.position -= grip;
+                b = Box(Points());
+                arms.TorchRadius = barrelTorch ? barrelRadius : 0.03f;
+                Report.AppendLine($"torch model {torchId}: back radius {rBack:F3}, front radius {rFront:F3}, scaled x{scale:F2}, now {b.size.x:F3} x {b.size.y:F3} x {b.size.z:F3}, lens at z {b.max.z:F3}, tail at z {b.min.z:F3}, barrel radius {barrelRadius:F3}, switch {switchOff:F0} degrees off the top");
+                torch.transform.SetParent(torchRoot, false);
+                torch.transform.localPosition = new Vector3(0f, 0f, b.max.z + 0.015f);
+                torch.transform.localRotation = Quaternion.identity;
+                var spill = NewLight("TorchSpill", torchRoot, Vector3.zero, LightType.Point, new Color(1f, 0.9f, 0.75f), 0.035f, 0.6f, false);
+                // Well clear of the hand: a point light a few centimetres off a knuckle burns it white.
+                spill.transform.localPosition = new Vector3(-0.1f, 0.2f, -0.1f);
+                spill.enabled = false;
+                if (fpc != null) fpc.FlashlightSpill = spill;
+            }
+            SliceKit.SetLayerRecursive(torchRoot.gameObject, 2);
+            foreach (var r in torchRoot.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+            // Finger poses come from the character's own Humanoid definition, not from a formula;
+            // the grip is closed round the torch that was just measured.
+            arms.EditorMeasure();
+            arms.Poses = HandPoseBaker.Bake(anim, arms, Report, extraPoses);
+            // Reaches lifted from the Mesh2Motion clips (CC0): the stretch of each clip from
+            // the hand leaving the side to it closing on the thing. Indexed by ReachStyle.
+            arms.Profiles = new[]
+            {
+                null,
+                ClipLab.BakeReach(ClipLab.LoadClip("open_door"), false, 0f, 1.25f, Report),
+                ClipLab.BakeReach(ClipLab.LoadClip("chest_open"), true, 0.42f, 0.83f, Report),
+                ClipLab.BakeReach(ClipLab.LoadClip("pickup_table"), true, 0f, 0.42f, Report),
+            };
+            torchRoot.SetParent(rig.transform, false);
+            // Out of sight until the hand brings it up.
+            torchRoot.localPosition = new Vector3(0.3f, -0.7f, 0f);
+            arms.Torch = torchRoot;
+            return arms;
         }
 
         private static AnimationClip Clip(string folder, string name)
@@ -1218,7 +1677,44 @@ namespace CheckoutDay6.Editor
                 patrolPoints.Add(p);
             }
 
+            // What a shot looks like.
+            var fx = root.AddComponent<GunEffects>();
+            var puff = SliceFx.PuffTexture();
+            GameObject Sprite(string spriteName, Transform parent, Material mat, float size)
+            {
+                var q = new GameObject(spriteName) { layer = 2 };
+                q.transform.SetParent(parent, false);
+                q.transform.localScale = Vector3.one * size;
+                q.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                var qr = q.AddComponent<MeshRenderer>();
+                qr.sharedMaterial = mat;
+                qr.shadowCastingMode = ShadowCastingMode.Off;
+                qr.receiveShadows = false;
+                return q;
+            }
+            var flashQuad = Sprite("FlashSprite", muzzle, SliceFx.SpriteMaterial("MuzzleFlashSprite", SliceFx.FlashTexture(), new Color(5f, 3.6f, 1.8f, 1f), true), 0.2f);
+            flashQuad.transform.localPosition = new Vector3(0f, 0f, 0.05f);
+            fx.Flash = flashQuad.GetComponent<MeshRenderer>();
+            fx.Smoke = SliceFx.Burst("GunSmoke", muzzle, SliceFx.SpriteMaterial("GunSmoke", puff, new Color(0.7f, 0.7f, 0.72f, 0.3f), false), 1.1f, 1.3f, 0.09f, 3.4f, 12f, Color.white, -0.04f, true);
+            fx.Dust = SliceFx.Burst("ImpactDust", root.transform, SliceFx.SpriteMaterial("PlasterDust", puff, new Color(0.78f, 0.75f, 0.68f, 0.5f), false), 0.9f, 2.4f, 0.08f, 3.6f, 36f, Color.white, 0.3f, true);
+            var tracerGo = new GameObject("Tracer") { layer = 2 };
+            tracerGo.transform.SetParent(root.transform, false);
+            var tracer = tracerGo.AddComponent<LineRenderer>();
+            tracer.positionCount = 2;
+            tracer.useWorldSpace = true;
+            tracer.widthMultiplier = 0.012f;
+            tracer.sharedMaterial = SliceKit.Unlit("Tracer", new Color(4f, 3.2f, 1.6f));
+            tracer.shadowCastingMode = ShadowCastingMode.Off;
+            tracer.receiveShadows = false;
+            tracer.enabled = false;
+            fx.Tracer = tracer;
+            var holeMat = SliceFx.SpriteMaterial("BulletHoleSprite", SliceFx.HoleTexture(), Color.white, false);
+            var holes = new List<Transform>();
+            for (int i = 0; i < 10; i++) holes.Add(Sprite("BulletHole", root.transform, holeMat, 0.075f).transform);
+            fx.Holes = holes.ToArray();
+
             var ai = root.AddComponent<InspectorAI>();
+            ai.Effects = fx;
             ai.Agent = agent;
             ai.Anim = anim;
             ai.Rig = rig;
@@ -1349,6 +1845,7 @@ namespace CheckoutDay6.Editor
 
             a.Gunshots = Clips(cc0 + "/gun", "pistol_shot_1.wav", "pistol_shot_2.wav", "pistol_shot_3.wav");
             a.GunCock = Clip(cc0 + "/gun/gunreload1.wav");
+            a.Impacts = Clips(cc0 + "/steps_and_hits", "kdd_wood01.ogg", "kdd_wood02.ogg", "kdd_wood03.ogg", "sfx100v2_hit_01.ogg");
             a.DoorPound = Clips(cc0 + "/steps_and_hits", "sfx100v2_wood_hit_01.ogg", "sfx100v2_wood_hit_02.ogg", "sfx100v2_wood_hit_03.ogg");
             a.Growls = Clips(lib, "Zombie_00.wav", "Zombie_02.wav", "Zombie_04.wav", "Monster_02.wav")
                 .Concat(Clips(cc0 + "/creature", "Monster-1.wav", "Monster-2.wav", "Monster-3.wav")).ToArray();

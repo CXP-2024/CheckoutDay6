@@ -24,6 +24,11 @@ namespace CheckoutDay6
 
         public float CurrentWeight { get; private set; }
 
+        private float _recoil, _recoilVel;
+
+        /// <summary>The gun jumps: muzzle up, arm back, then both settle.</summary>
+        public void Kick() => _recoilVel += 26f;
+
         private Transform _upper, _fore, _hand, _chest;
         private Quaternion _foreRest, _handRest;
         private bool _ready;
@@ -48,6 +53,8 @@ namespace CheckoutDay6
             if (!_ready) return;
             CurrentWeight = Mathf.MoveTowards(CurrentWeight, Mathf.Clamp01(Weight), Time.deltaTime * BlendSpeed);
             float w = Mathf.SmoothStep(0f, 1f, CurrentWeight);
+            _recoilVel += (-_recoil * 170f - _recoilVel * 17f) * Time.deltaTime;
+            _recoil += _recoilVel * Time.deltaTime;
 
             if (w > 0.001f)
             {
@@ -61,6 +68,8 @@ namespace CheckoutDay6
                     Quaternion swing = Quaternion.FromToRotation(armDir, aimDir);
                     _upper.rotation = Quaternion.Slerp(_upper.rotation, swing * _upper.rotation, w);
                 }
+                if (Mathf.Abs(_recoil) > 0.001f)
+                    _upper.rotation = Quaternion.AngleAxis(-_recoil * 7f, transform.right) * _upper.rotation;
             }
 
             if (GunPivot != null)
@@ -73,7 +82,7 @@ namespace CheckoutDay6
                 Quaternion carry = Quaternion.LookRotation(along, top.sqrMagnitude > 0.01f ? top : Vector3.up);
                 Vector3 toTarget = TargetPosition - GunPivot.position;
                 Quaternion aim = toTarget.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toTarget, Vector3.up) : carry;
-                GunPivot.rotation = Quaternion.Slerp(carry, aim, w);
+                GunPivot.rotation = Quaternion.Slerp(carry, aim, w) * Quaternion.Euler(-_recoil * 16f, 0f, 0f);
             }
         }
     }

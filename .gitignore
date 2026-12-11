@@ -19,6 +19,7 @@
 # Third-party art payloads (~800 MB) stay out of git; only their .meta files are tracked.
 # Restore them with: python Tools/ThirdPartyAssets/fetch_third_party.py
 /Assets/ThirdParty/**/*.fbx
+/Assets/ThirdParty/**/*.glb
 /Assets/ThirdParty/**/*.tga
 /Assets/ThirdParty/**/*.png
 /Assets/ThirdParty/**/*.jpg

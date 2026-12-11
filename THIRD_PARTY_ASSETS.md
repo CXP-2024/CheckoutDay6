@@ -24,7 +24,9 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 | 008 房 · 前任员工 | `Construction_Male_02` |
 | 疗程医生（备用） | `Medical_Male_03` |
 
-动画共 40 个，取自该库的 `Assets/Animations/`，按原目录分为 `static`（原地）、`xy`、`xyz` 三类，文件名去掉了 `.max` 中缀。
+动画共 50 个，取自该库的 `Assets/Animations/`，按原目录分为 `static`（原地）、`xy`、`xyz` 三类，文件名去掉了 `.max` 中缀。
+
+其中 10 个是给玩家双手用的参考动作：`m_documents_take / in / idle / check / note / out`、`m_documentfile_idle`、`m_newspaper_hand_idle`、`m_newspaper_arm_idle`、`m_try_door_outwards`。它们是不带道具的全身表演（文件拿在腰腹高度），所以没有整段照搬到第一人称里；目前取用的是其中的手形——`m_documents_take` 1.6 秒处伸手去拿的手、`m_documents_check` 5.0 秒处托着文件的手——由 `HandPoseBaker.FromClip` 直接读出这两帧的手指肌肉数值。
 
 ## 家具与道具：Poly Haven
 
@@ -32,9 +34,33 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 - 授权：CC0 1.0（公有领域，无需署名）
 - 位置：`Assets/ThirdParty/PolyHaven/<资产 ID>/`
 
-共 32 件：`ArmChair_01`、`Chandelier_01`、`ClassicConsole_01`、`ClassicNightstand_01`、`CoffeeCart_01`、`GothicBed_01`、`Sofa_01`、`WetFloorSign_01`、`WoodenChair_01`、`WoodenTable_01`、`desk_lamp_arm_01`、`drawer_cabinet`、`fancy_picture_frame_01`、`fire_alarm`、`hanging_picture_frame_01`、`korean_fire_extinguisher_01`、`medical_box`、`metal_toolbox`、`modern_ceiling_lamp_01`、`modern_wooden_cabinet`、`ornate_mirror_01`、`power_box_01`、`screwdriver`、`service_pistol`、`steel_frame_shelves_01`、`utility_box_01`、`vintage_cabinet_01`、`vintage_flashlight`、`vintage_suitcase`、`wall_clock`、`wooden_crate_01`、`wooden_crate_02`。
+共 33 件：`ArmChair_01`、`Chandelier_01`、`ClassicConsole_01`、`ClassicNightstand_01`、`CoffeeCart_01`、`GothicBed_01`、`Sofa_01`、`WetFloorSign_01`、`WoodenChair_01`、`WoodenTable_01`、`desk_lamp_arm_01`、`drawer_cabinet`、`fancy_picture_frame_01`、`fire_alarm`、`hanging_picture_frame_01`、`korean_fire_extinguisher_01`、`medical_box`、`metal_toolbox`、`modern_ceiling_lamp_01`、`modern_wooden_cabinet`、`ornate_mirror_01`、`power_box_01`、`screwdriver`、`service_pistol`、`small_plastic_torch`、`steel_frame_shelves_01`、`utility_box_01`、`vintage_cabinet_01`、`vintage_flashlight`、`vintage_suitcase`、`wall_clock`、`wooden_crate_01`、`wooden_crate_02`。
 
 每件的页面地址为 `https://polyhaven.com/a/<资产 ID>`。
+
+`small_plastic_torch`（作者 Abiyyu Panggalih）是玩家右手握的手电：构建时缩到 18 cm 长，并去掉了会穿过手指的腕绳（只删网格里那两块独立的绳子，机身未改）。原先的 `vintage_flashlight` 是带顶部提把的方盒提灯，握在手里不自然，现在只作为找不到新模型时的后备。
+
+## 伸手动作：Mesh2Motion
+
+- 来源：<https://github.com/Mesh2Motion/mesh2motion-app>（`main` 分支，`static/assets/human/animations/`）
+- 授权：CC0 1.0（模型、骨架、动画），原文见 `Assets/ThirdParty/Mesh2Motion/LICENSE-CC0.md`
+- 位置：`Assets/ThirdParty/Mesh2Motion/`；下载到的 GLB 在 `Source~/`（Unity 不导入），由 `Tools/ThirdPartyAssets/glb_to_fbx.py` 用 Blender 转成 FBX，再由 `Assets/Editor/ClipLab.cs` 设为 Humanoid 动画
+- 共 22 个片段（约 1.4 MB）：`chest-open`、`consume`、`crouch-idle`、`hit-chest`、`hit-head`、`hit-knockback`、`idle-lantern`、`idle-torch`、`interact`、`kneel`、`knock`、`laytoidle`、`open-door`、`pick-up`、`pickup-table`、`push`、`rest-pose`、`sitting-writing`、`sleeping`、`texting-walk`、`walk-cautious`、`weapon-draw`，外加 `skeleton.glb`
+
+这些是第三人称全身动画，没有整段播放。目前用到三个片段里"手从身侧伸到目标"的那一段（`ClipLab.BakeReach`）：手沿直线走了多远、偏离直线多少、手腕转了多少、手指途中张开多少，逐帧取出后套到游戏里的伸手动作上，起点和终点仍由游戏决定。
+
+| 游戏动作 | 片段 | 取用时间段 |
+| --- | --- | --- |
+| 伸手握门把手 | `open-door`（右手，镜像给左手） | 0.00–1.25 秒 |
+| 伸手掀木箱盖 | `chest-open`（左手） | 0.42–0.83 秒 |
+| 伸手拿钥匙、伸手拿纸条 | `pickup-table`（左手） | 0.00–0.42 秒 |
+
+## 手势数据：VoxHands
+
+- 来源：<https://github.com/hiroki-o/VoxHands>（Hiroki Omae）
+- 授权：MIT License
+- 用到的内容：三组手势预设的 Humanoid 肌肉数值（"Relaxed"、"Pick up a thin object"、"Grab a dial control"），写在 `Assets/Editor/HandPoseBaker.cs` 的 `Defs` 里，没有拷贝它的代码
+- 用法：构建场景时用 Unity 的 `HumanPoseHandler` 把这些肌肉数值套到玩家手臂所用的 Rocketbox 人物上，读出每根指骨的旋转存进场景；其余手势按同一套肌肉数值自行调出，握手电的手势则是让手指逐节合拢到碰到筒身为止
 
 ## 墙面、地板与木饰面贴图：Poly Haven
 

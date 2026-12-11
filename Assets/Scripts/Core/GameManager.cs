@@ -53,6 +53,11 @@ namespace CheckoutDay6
         public string NoteBody { get; private set; } = "";
         public float IntroProgress => Mathf.Clamp01(_sinceStart / Mathf.Max(0.1f, IntroDuration));
         public float EndFade { get; private set; }
+        /// <summary>Seconds since the player died, in real time; drives the fall, the fade and the card.</summary>
+        public float DeathAge => IsDead ? Time.unscaledTime - _diedAt : 0f;
+        /// <summary>The paper is up in front of the face and can be put down.</summary>
+        public bool NoteReady => IsReadingNote && (Player == null || Player.Actions == null || Player.Actions.NoteReady);
+        public bool NoteWillBeKept => _openNote != null && _openNote.TakenAfterRead && !IsConsumed(_openNote.PersistId);
 
         /// <summary>Player input (move, look, interact) is ignored while this is true.</summary>
         public bool InputBlocked => IsPaused || IsReadingNote || IsEnded || IsDead || _sinceStart < 1.2f;
@@ -83,6 +88,7 @@ namespace CheckoutDay6
         private float _lineStartedAt;
         private float _sinceStart;
         private int _noteOpenedFrame;
+        private float _diedAt;
         private NoteInteractable _openNote;
         private readonly HashSet<string> _consumed = new HashSet<string>();
 
@@ -152,27 +158,26 @@ namespace CheckoutDay6
 
             if (IsDead)
             {
-                if (GameInput.GetRestartPressed()) RestartNight(false);
+                if (DeathAge > 1.6f && GameInput.GetRestartPressed()) RestartNight(false);
                 return;
             }
 
-            if (IsReadingNote)
-            {
-                if (Time.frameCount > _noteOpenedFrame &&
-                    (GameInput.GetInteractPressed() || GameInput.GetPausePressed()))
-                {
-                    GameInput.ConsumeInteract();
-                    CloseNote();
-                }
-                return;
-            }
-
-            if (GameInput.GetPausePressed()) SetPaused(!IsPaused);
+            if (GameInput.GetPausePressed() && !IsReadingNote) SetPaused(!IsPaused);
             if (IsPaused)
             {
                 if (GameInput.GetRestartPressed()) RestartNight(false);
                 else if (GameInput.GetQuitPressed()) QuitGame();
                 return;
+            }
+
+            // Reading does not stop the clock: the paper is in the hand and the corridor
+            // outside carries on. E or Esc puts it down.
+            if (IsReadingNote && Time.frameCount > _noteOpenedFrame &&
+                (GameInput.GetInteractPressed() || GameInput.GetPausePressed()))
+            {
+                GameInput.ConsumeInteract();
+                if (Player != null && Player.Actions != null) Player.Actions.FinishNote();
+                else CloseNote();
             }
 
             NightElapsed += Time.deltaTime;
@@ -266,18 +271,23 @@ namespace CheckoutDay6
             NoteBody = note.Body;
             IsReadingNote = true;
             _noteOpenedFrame = Time.frameCount;
-            Time.timeScale = 0f;
-            GameAudio.Instance?.PlayPaper();
         }
 
+        /// <summary>The paper went back without being read through (the player was hit, say).</summary>
+        public void CancelNote()
+        {
+            IsReadingNote = false;
+            _openNote = null;
+        }
+
+        /// <summary>The paper has been read and put away: apply whatever it unlocks.</summary>
         public void CloseNote()
         {
             if (!IsReadingNote) return;
             IsReadingNote = false;
-            Time.timeScale = 1f;
-            GameAudio.Instance?.PlayPaper();
             var note = _openNote;
             _openNote = null;
+            if (Player != null && Player.Actions != null) Player.Actions.OnNoteClosedExternally();
             if (note == null) return;
 
             switch (note.NoteId)
@@ -346,6 +356,7 @@ namespace CheckoutDay6
         {
             GameAudio.Instance?.SetDanger(0f);
             DeathReason = reason;
+            _diedAt = Time.unscaledTime;
             SetCursorLocked(true);
         }
 

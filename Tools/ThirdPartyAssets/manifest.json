@@ -1,5 +1,125 @@
 [
  {
+  "path": "Mesh2Motion/Source~/chest-open.glb",
+  "size": 62360,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/chest-open.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/consume.glb",
+  "size": 63132,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/consume.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/crouch-idle.glb",
+  "size": 66396,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/crouch-idle.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/hit-chest.glb",
+  "size": 58792,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/hit-chest.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/hit-head.glb",
+  "size": 60372,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/hit-head.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/hit-knockback.glb",
+  "size": 61760,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/hit-knockback.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/idle-lantern.glb",
+  "size": 61264,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/idle-lantern.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/idle-torch.glb",
+  "size": 61148,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/idle-torch.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/interact.glb",
+  "size": 62060,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/interact.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/kneel.glb",
+  "size": 64708,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/kneel.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/knock.glb",
+  "size": 62616,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/knock.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/laytoidle.glb",
+  "size": 67652,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/laytoidle.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/open-door.glb",
+  "size": 74556,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/open-door.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/pick-up.glb",
+  "size": 64636,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/pick-up.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/pickup-table.glb",
+  "size": 59980,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/pickup-table.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/push.glb",
+  "size": 66512,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/push.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/rest-pose.glb",
+  "size": 56308,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/rest-pose.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/sitting-writing.glb",
+  "size": 60896,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/sitting-writing.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/sleeping.glb",
+  "size": 58340,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/sleeping.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/texting-walk.glb",
+  "size": 60968,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/texting-walk.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/walk-cautious.glb",
+  "size": 70720,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/walk-cautious.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/weapon-draw.glb",
+  "size": 61504,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/animations/weapon-draw.glb"
+ },
+ {
+  "path": "Mesh2Motion/Source~/skeleton.glb",
+  "size": 18688,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/static/assets/human/skeleton.glb"
+ },
+ {
+  "path": "Mesh2Motion/LICENSE-CC0.md",
+  "size": 294,
+  "url": "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/main/LICENSE-CC0.MD"
+ },
+ {
   "path": "PolyHaven/ArmChair_01/ArmChair_01_1k.fbx",
   "size": 251612,
   "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/1k/ArmChair_01/ArmChair_01_1k.fbx"
@@ -815,6 +935,36 @@
   "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/1k/vintage_flashlight/vintage_flashlight_1k.fbx"
  },
  {
+  "path": "PolyHaven/small_plastic_torch/textures/small_plastic_torch_alpha_1k.png",
+  "size": 10303,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/small_plastic_torch/small_plastic_torch_alpha_1k.png"
+ },
+ {
+  "path": "PolyHaven/small_plastic_torch/textures/small_plastic_torch_diff_1k.jpg",
+  "size": 533146,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/small_plastic_torch/small_plastic_torch_diff_1k.jpg"
+ },
+ {
+  "path": "PolyHaven/small_plastic_torch/textures/small_plastic_torch_metal_1k.exr",
+  "size": 42072,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/small_plastic_torch/small_plastic_torch_metal_1k.exr"
+ },
+ {
+  "path": "PolyHaven/small_plastic_torch/textures/small_plastic_torch_nor_gl_1k.exr",
+  "size": 1731234,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/small_plastic_torch/small_plastic_torch_nor_gl_1k.exr"
+ },
+ {
+  "path": "PolyHaven/small_plastic_torch/textures/small_plastic_torch_rough_1k.exr",
+  "size": 712960,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/small_plastic_torch/small_plastic_torch_rough_1k.exr"
+ },
+ {
+  "path": "PolyHaven/small_plastic_torch/small_plastic_torch_1k.fbx",
+  "size": 374460,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/1k/small_plastic_torch/small_plastic_torch_1k.fbx"
+ },
+ {
   "path": "PolyHaven/vintage_suitcase/textures/vintage_suitcase_01_diff_1k.png",
   "size": 1154065,
   "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/vintage_suitcase/vintage_suitcase_01_diff_1k.png"
@@ -1043,6 +1193,56 @@
   "path": "Rocketbox/Animations/static/m_try_door_inwards.fbx",
   "size": 1972400,
   "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_try_door_inwards.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_documentfile_idle.fbx",
+  "size": 5551696,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_documentfile_idle.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_documents_check.fbx",
+  "size": 3057824,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_documents_check.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_documents_idle.fbx",
+  "size": 4670352,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_documents_idle.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_documents_in.fbx",
+  "size": 1646240,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_documents_in.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_documents_note.fbx",
+  "size": 2221712,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_documents_note.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_documents_out.fbx",
+  "size": 1735168,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_documents_out.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_documents_take.fbx",
+  "size": 1733056,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_documents_take.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_newspaper_arm_idle.fbx",
+  "size": 5732352,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_newspaper_arm_idle.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_newspaper_hand_idle.fbx",
+  "size": 5241040,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_newspaper_hand_idle.max.fbx"
+ },
+ {
+  "path": "Rocketbox/Animations/static/m_try_door_outwards.fbx",
+  "size": 1972496,
+  "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_try_door_outwards.max.fbx"
  },
  {
   "path": "Rocketbox/Animations/xy/f_run_fast_01.fbx",

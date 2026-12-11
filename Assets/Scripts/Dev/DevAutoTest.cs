@@ -88,6 +88,42 @@ namespace CheckoutDay6
             while (!condition() && Time.realtimeSinceStartup < end) yield return null;
         }
 
+        /// <summary>A strip of screenshots across an action, so its motion can be looked at frame by frame.</summary>
+        private IEnumerator Film(string tag, float seconds, int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                ScreenCapture.CaptureScreenshot(Path.Combine(_dir, $"film_{tag}_{i:00}.png"));
+                yield return new WaitForSecondsRealtime(seconds / frames);
+            }
+        }
+
+        private Light _film;
+
+        private void LateUpdate()
+        {
+            // What a held paper looks like has to be judged in the game's own light.
+            if (_film != null && _player != null && _player.Actions != null) _film.enabled = !_player.Actions.HoldingPaper;
+        }
+
+        private void FilmLight()
+        {
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-ckFilmLight") < 0) return;
+            var l = _film = new GameObject("FilmLight").AddComponent<Light>();
+            l.transform.SetParent(_player.PlayerCamera.transform, false);
+            l.transform.localPosition = new Vector3(0f, 0.15f, -0.1f);
+            l.type = LightType.Point;
+            l.range = 5f;
+            l.intensity = 1.5f;
+            l.shadows = LightShadows.None;
+        }
+
+        private IEnumerator Settle(float timeout = 6f)
+        {
+            yield return Until(() => _player.Actions == null || !_player.Actions.Busy, timeout);
+            yield return null;
+        }
+
         private IEnumerator RunAll()
         {
             IEnumerator body = Body();
@@ -116,6 +152,10 @@ namespace CheckoutDay6
             _gm = GameManager.Instance;
             Check("scene has player, inspector and game manager", _player != null && _inspector != null && _gm != null);
             if (_player == null || _inspector == null || _gm == null) yield break;
+
+            // -ckFilmLight: a plain light at the eyes, so the hands can be judged in the film
+            // strips. Never used for anything a player would see.
+            FilmLight();
 
             // Let the title card finish before looking at anything.
             yield return new WaitForSecondsRealtime(_gm.IntroDuration + 1.2f);
@@ -282,6 +322,9 @@ namespace CheckoutDay6
                 int checked0 = _inspector.SpotsChecked;
                 float hp2 = _player.Health;
                 _player.EnterHiding(nearest);
+                yield return Until(() => _player.IsConcealed, 8f);
+                Check("climbing in ends with the player shut inside", _player.IsConcealed && nearest.OpenAmount < 0.05f,
+                    $"concealed {_player.IsConcealed}, doors open {nearest.OpenAmount:F2}");
                 Check("hiding unseen is not flagged as seen", !nearest.WasPlayerSeenEntering);
                 SoundEmitter.Emit(nearest.transform.position, 40f, SoundCategory.PlayerDoorOrProp, _player.gameObject);
                 t0 = Time.time;
@@ -291,13 +334,32 @@ namespace CheckoutDay6
                 yield return new WaitForSeconds(0.5f);
                 Check("being found in the spot hurts and throws the player out", _player.Health < hp2 || _player.IsDead || !_player.IsHiding,
                     $"health {hp2} -> {_player.Health}");
+                Check("he opened it to look", nearest.OpenAmount > 0.5f, $"open {nearest.OpenAmount:F2}");
             }
             Time.timeScale = 1f;
 
             // ---------------- death and retry ----------------
-            if (!_player.IsDead) _player.TakeDamage(999f, "self-test");
+            // A miss leaves a mark.
+            if (_inspector.Effects != null)
+            {
+                int marks0 = _inspector.Effects.Impacts;
+                Vector3 from = _inspector.transform.position + Vector3.up * 1.4f;
+                _inspector.Effects.Fire(from, from + _inspector.transform.forward * 30f + Vector3.up * 0.2f, false, _inspector.Occluders);
+                yield return null;
+                Check("a shot that misses hits the wall behind", _inspector.Effects.Impacts > marks0);
+            }
+            else Check("the inspector has gun effects", false);
+
+            if (!_player.IsDead)
+            {
+                _player.TeleportTo(spawn, Quaternion.identity);
+                yield return null;
+                _player.TakeDamage(999f, "self-test", _player.transform.position + _player.transform.forward * 4f + _player.transform.right * 2f);
+            }
             yield return null;
             Check("death shows the retry screen and blocks input", _gm.IsDead && _gm.InputBlocked);
+            yield return Film("death", 2.8f, 7);
+            Check("the camera ends up on the floor", _player.PlayerCamera.transform.position.y < 0.5f, $"camera height {_player.PlayerCamera.transform.position.y:F2}");
             _gm.RestartNight(false);
             yield return new WaitForSecondsRealtime(1.5f);
             _player = FindFirstObjectByType<FirstPersonController>();
@@ -309,6 +371,7 @@ namespace CheckoutDay6
                 Vector3.Distance(_player.transform.position, spawn) < 1.5f && Time.timeScale == 1f,
                 reloaded ? $"health {_player.Health}, {Vector3.Distance(_player.transform.position, spawn):F1} m from the spawn point" : "objects missing");
             if (!reloaded) yield break;
+            FilmLight();
             yield return new WaitForSecondsRealtime(1.5f);
             float hpIdle = _player.Health;
             Time.timeScale = 3f;
@@ -373,10 +436,16 @@ namespace CheckoutDay6
                 }
 
                 var dorm = dormDoor.GetComponent<DoorInteractable>();
+                _player.SetFlashlight(true);
                 yield return Face(looks[1].stand, looks[1].target);
+                yield return new WaitForSecondsRealtime(0.5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "film_torch_in_hand.png"));
+                yield return null;
                 yield return PressE();
                 Check("E opens the door", dorm.IsOpen);
-                yield return new WaitForSeconds(1.2f);
+                yield return Film("door", 1.0f, 8);
+                _player.SetFlashlight(false);
+                yield return new WaitForSeconds(0.6f);
                 yield return Face(looks[1].stand, dorm.transform.position + dorm.transform.right * -0.2f + Vector3.up * 1.3f);
                 bool aimedAtOpenDoor = interactor.CurrentTarget != null;
                 if (aimedAtOpenDoor)
@@ -389,30 +458,91 @@ namespace CheckoutDay6
                     dorm.Toggle(_player.gameObject, true);
                     Note("open door leaf was not under the crosshair; closed it directly");
                 }
+                yield return new WaitForSeconds(1.5f);
+                Check("the door swings fully shut", Quaternion.Angle(dorm.HingePivot.localRotation, dorm.ClosedLocalRotation) < 1f,
+                    $"{Quaternion.Angle(dorm.HingePivot.localRotation, dorm.ClosedLocalRotation):F1} degrees from closed");
 
+                // ---- wardrobe: in, shut, out
                 var wardrobeSpot = dormWardrobe.GetComponent<HidingSpot>();
                 yield return Face(looks[2].stand, looks[2].target);
                 yield return PressE();
                 Check("E hides the player and they stay hidden", _player.IsHiding && _player.CurrentHidingSpot == wardrobeSpot);
-                yield return new WaitForSecondsRealtime(0.9f);
-                Check("the player ends up inside the wardrobe", Vector3.Distance(_player.transform.position, wardrobeSpot.HidePoint.position) < 0.05f && !_player.IsGliding);
+                yield return Film("wardrobe_in", 2.2f, 8);
+                yield return Settle();
+                Check("the player ends up inside the wardrobe with the doors shut",
+                    Vector3.Distance(_player.transform.position, wardrobeSpot.HidePoint.position) < 0.05f && _player.IsConcealed && wardrobeSpot.OpenAmount < 0.05f,
+                    $"concealed {_player.IsConcealed}, doors {wardrobeSpot.OpenAmount:F2}");
+                yield return new WaitForSecondsRealtime(0.6f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_inside_wardrobe.png"));
                 yield return null;
                 yield return null;
                 yield return PressE();
                 Check("E leaves the hiding spot and they stay out", !_player.IsHiding);
-                yield return new WaitForSecondsRealtime(0.6f);
+                yield return Film("wardrobe_out", 1.2f, 4);
+                yield return Settle();
                 Check("the player is standing in front of it again and can move",
-                    Vector3.Distance(_player.transform.position, wardrobeSpot.ExitPoint.position) < 0.2f && !_player.IsGliding &&
+                    Vector3.Distance(_player.transform.position, wardrobeSpot.ExitPoint.position) < 0.2f && !_player.Scripted &&
                     _player.GetComponent<CharacterController>().enabled);
+                yield return new WaitForSeconds(2.2f);
+                Check("the wardrobe closes behind them", wardrobeSpot.OpenAmount < 0.05f, $"open {wardrobeSpot.OpenAmount:F2}");
 
+                // ---- crate: over the side, lid down, out again
+                HidingSpot crate = null;
+                foreach (var hs in HidingSpot.AllSpots) if (hs.SpotType == HidingType.WoodenCrate) crate = hs;
+                if (crate != null)
+                {
+                    Vector3 before = crate.ExitPoint.position + crate.ExitPoint.forward * 0.5f;
+                    yield return Face(before, crate.transform.position + Vector3.up * 0.7f);
+                    Check("looking at the crate shows a prompt", interactor.CurrentTarget != null, interactor.PrimaryPrompt);
+                    yield return PressE();
+                    yield return Film("crate_in", 2.8f, 12);
+                    yield return Settle();
+                    Check("the player ends up crouched in the crate with the lid down",
+                        _player.IsConcealed && crate.OpenAmount < 0.05f && _player.PlayerCamera.transform.position.y < 0.75f,
+                        $"concealed {_player.IsConcealed}, lid {crate.OpenAmount:F2}, eye height {_player.PlayerCamera.transform.position.y:F2}");
+                    yield return new WaitForSecondsRealtime(0.6f);
+                    ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_inside_crate.png"));
+                    yield return null;
+                    yield return null;
+                    yield return PressE();
+                    yield return Film("crate_out", 1.8f, 6);
+                    yield return Settle();
+                    Check("climbing out of the crate leaves the player on their feet outside it",
+                        !_player.IsHiding && Vector3.Distance(_player.transform.position, crate.ExitPoint.position) < 0.2f &&
+                        _player.GetComponent<CharacterController>().enabled && Mathf.Abs(_player.PlayerCamera.transform.localPosition.y - _player.StandCamY) < 0.1f);
+                }
+                else Check("the scene has a crate to hide in", false);
+
+                // ---- the note: picked up, read, put back
+                Vector3 noteHome = warning.transform.position;
                 yield return Face(looks[0].stand, looks[0].target);
                 yield return PressE();
                 Check("E picks up the note", _gm.IsReadingNote);
-                Check("reading pauses time", _gm.IsReadingNote && Time.timeScale == 0f);
+                yield return Film("note_up", 0.45f, 4);
+                {
+                    var eyes = _player.PlayerCamera.transform;
+                    float off = Vector3.Angle(eyes.forward, warning.transform.position - eyes.position);
+                    Check("the eyes are on the paper while the hand goes for it", off < 16f, $"{off:F0} degrees off centre");
+                }
+                yield return Film("note_lift", 1.1f, 8);
+                yield return Until(() => _gm.NoteReady, 4f);
+                var cam = _player.PlayerCamera.transform;
+                Vector3 inView = cam.InverseTransformPoint(warning.transform.position);
+                Check("the paper ends up in front of the face, facing the eyes",
+                    _gm.NoteReady && inView.z > 0.2f && inView.z < 0.5f && Mathf.Abs(inView.x) < 0.08f && Mathf.Abs(inView.y) < 0.1f &&
+                    Vector3.Dot(warning.transform.up, -cam.forward) > 0.85f && Vector3.Dot(warning.transform.forward, cam.up) > 0.85f,
+                    $"paper at {inView.x:F2}, {inView.y:F2}, {inView.z:F2} in view space");
+                Check("reading does not stop the clock", Time.timeScale == 1f);
+                yield return new WaitForSecondsRealtime(0.4f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_reading_note.png"));
+                yield return null;
+                yield return null;
                 yield return PressE();
-                Check("E puts the note down and it stays down", !_gm.IsReadingNote && Time.timeScale == 1f);
-                if (_gm.IsReadingNote) _gm.CloseNote();
+                yield return Film("note_back", 0.9f, 6);
+                yield return Until(() => !_gm.IsReadingNote, 4f);
+                yield return Settle();
+                Check("E puts the note back where it was", !_gm.IsReadingNote && Vector3.Distance(warning.transform.position, noteHome) < 0.005f,
+                    $"{Vector3.Distance(warning.transform.position, noteHome) * 100f:F1} cm from its place");
                 Check("the warning note starts the key objective", _gm.Stage == NightStage.FindKey, _gm.Stage.ToString());
 
                 DoorInteractable archive = null;
@@ -422,24 +552,47 @@ namespace CheckoutDay6
                     archive.Interact(_player);
                     Check("the archive door stays locked without the key", !archive.IsOpen && archive.Lock == DoorLock.NeedsServiceKey);
                 }
-                foreach (var p in FindObjectsByType<PickupInteractable>(FindObjectsSortMode.None))
-                    if (p.Item == ItemId.ServiceKey) { p.Interact(_player); break; }
+
+                // ---- the key: taken in the hand, looked at, pocketed
+                yield return Face(looks[4].stand, looks[4].target);
+                _player.SetFlashlight(true);
+                yield return new WaitForSecondsRealtime(0.4f);
+                yield return PressE();
                 Check("picking up the key advances the objective", _gm.HasServiceKey && _gm.Stage == NightStage.FindNotice, _gm.Stage.ToString());
+                yield return Film("key", 2.2f, 12);
+                yield return Settle();
+                _player.SetFlashlight(false);
+                Check("the key is gone from the shelf and the sheet is still there",
+                    keyItem.Carried != null && !keyItem.Carried.gameObject.activeSelf && keyItem.gameObject.activeSelf);
                 if (archive != null)
                 {
                     archive.Interact(_player);
                     Check("the key opens the archive door", archive.IsOpen);
                 }
-                foreach (var n in FindObjectsByType<NoteInteractable>(FindObjectsSortMode.None))
-                    if (n.NoteId == "seal_notice") { n.Interact(_player); break; }
+
+                // ---- the notice: read, folded, kept
+                NoteInteractable notice = null;
+                foreach (var n in FindObjectsByType<NoteInteractable>(FindObjectsSortMode.None)) if (n.NoteId == "seal_notice") notice = n;
+                yield return Face(notice.transform.position + new Vector3(-0.65f, 0f, 0.65f), notice.transform.position);
+                Check("looking at the notice shows a prompt", interactor.CurrentTarget != null, interactor.PrimaryPrompt);
+                yield return PressE();
+                yield return Until(() => _gm.NoteReady, 4f);
+                yield return new WaitForSecondsRealtime(0.4f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_reading_notice.png"));
                 yield return null;
                 yield return null;
-                _gm.CloseNote();
-                Check("taking the notice sends the player back to the dorm", _gm.HasSealNotice && _gm.Stage == NightStage.ReturnToDorm, _gm.Stage.ToString());
+                yield return PressE();
+                yield return Film("notice_pocket", 0.9f, 4);
+                yield return Until(() => !_gm.IsReadingNote, 4f);
+                yield return Settle();
+                Check("taking the notice sends the player back to the dorm", _gm.HasSealNotice && _gm.Stage == NightStage.ReturnToDorm && !notice.gameObject.activeSelf, _gm.Stage.ToString());
+
                 var bed = FindFirstObjectByType<BedInteractable>();
+                yield return Face(looks[3].stand, looks[3].target);
                 if (bed != null) bed.Interact(_player);
-                yield return new WaitForSecondsRealtime(2.5f);
                 Check("lying down ends the night", _gm.IsEnded);
+                yield return Film("lie_down", 2.2f, 5);
+                yield return new WaitForSecondsRealtime(1.2f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_end_card.png"));
                 yield return null;
                 yield return null;

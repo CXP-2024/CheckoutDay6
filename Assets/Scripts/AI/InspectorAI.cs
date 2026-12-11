@@ -31,6 +31,7 @@ namespace CheckoutDay6
         public Light Torch;
         public Light MuzzleLight;
         public LineRenderer Laser;
+        public GunEffects Effects;
         public Transform[] PatrolPoints;
 
         [Header("Movement (m/s, matched to the animation clips)")]
@@ -138,6 +139,8 @@ namespace CheckoutDay6
         private Vector3 _lastSeenVelocity;
         private float _torchPitch;
         private bool _suspicionRaised;
+        private bool _spotOpened;
+        private bool _walkedToBody;
 
         private static readonly int SpeedId = Animator.StringToHash("Speed");
         private static readonly int LookId = Animator.StringToHash("Look");
@@ -178,10 +181,24 @@ namespace CheckoutDay6
             var gm = GameManager.Instance;
             if (gm != null && (gm.IsEnded || gm.IsDead))
             {
-                Agent.isStopped = true;
+                // It is over. If he shot them he lowers the gun and walks up to look.
+                if (gm.IsDead && !_walkedToBody && gm.DeathAge > 0.7f && IsAlerted)
+                {
+                    _walkedToBody = true;
+                    Agent.updateRotation = true;
+                    Agent.speed = PatrolSpeed;
+                    Agent.stoppingDistance = 1.5f;
+                    SetDestination(_player.transform.position);
+                }
+                else if (!gm.IsDead || !_walkedToBody)
+                {
+                    Agent.isStopped = true;
+                }
                 if (Rig != null) Rig.Weight = 0f;
                 if (Laser != null) Laser.enabled = false;
+                if (MuzzleLight != null && MuzzleLight.enabled && Time.time > _muzzleUntil) MuzzleLight.enabled = false;
                 UpdateAnimation();
+                UpdateFootsteps();
                 return;
             }
 
@@ -214,7 +231,7 @@ namespace CheckoutDay6
 
         private void UpdateSight(float dt)
         {
-            bool visibleTarget = !_player.IsDead && !_player.IsHiding;
+            bool visibleTarget = !_player.IsDead && !_player.IsConcealed;
             Vector3 eye = Eye != null ? Eye.position : transform.position + Vector3.up * 1.65f;
             Vector3 head = _player.PlayerCamera != null ? _player.PlayerCamera.transform.position : _player.transform.position + Vector3.up * 1.6f;
             Vector3 chest = _player.transform.position + Vector3.up * (_player.IsCrouching ? 0.5f : 1.0f);
@@ -457,6 +474,7 @@ namespace CheckoutDay6
         {
             _spot = spot;
             _spotReached = false;
+            _spotOpened = false;
             SetState(State.CheckSpot);
             Agent.speed = InvestigateSpeed;
             _investigateTimeout = 12f;
@@ -484,6 +502,12 @@ namespace CheckoutDay6
 
             FaceTowards(_spot.transform.position, dt, 6f);
             _stateTimer -= dt;
+            // His hand reaches the door about half a second in; that is when it swings.
+            if (!_spotOpened && _stateTimer < 0.85f)
+            {
+                _spotOpened = true;
+                _spot.SetOpen(1f, true, 0.45f);
+            }
             if (_stateTimer > 0f) return;
 
             SpotsChecked++;
@@ -492,7 +516,7 @@ namespace CheckoutDay6
             if (checkedSpot.IsOccupied && _player.IsHiding && _player.CurrentHidingSpot == checkedSpot)
             {
                 Bark("出来！");
-                _player.TakeDamage(FoundInSpotDamage, "你被检查员从" + checkedSpot.DisplayName + "里拖了出来。");
+                _player.TakeDamage(FoundInSpotDamage, "你被检查员从" + checkedSpot.DisplayName + "里拖了出来。", transform.position);
                 GameManager.Instance?.NotifySpotted();
                 Detection = 1f;
                 LastKnownPosition = _player.transform.position;
@@ -501,6 +525,8 @@ namespace CheckoutDay6
                 _stateTimer = RecoverTime + 0.5f;
                 return;
             }
+            // Nothing. He lets it swing shut and moves on.
+            checkedSpot.SetOpen(0f, true, 0.6f);
             NextSpotOrPatrol();
         }
 
@@ -550,11 +576,17 @@ namespace CheckoutDay6
             }
 
             float dist = Vector3.Distance(transform.position, _player.transform.position);
-            if (SeesPlayer && dist <= GunRange)
+            bool hit = SeesPlayer && dist <= GunRange;
+            Vector3 aimPoint = hit
+                ? _player.transform.position + Vector3.up * (_player.IsCrouching ? 0.6f : 1.15f)
+                : LastKnownPosition + Vector3.up * 1.15f;
+            if (Rig != null) Rig.Kick();
+            if (Effects != null) Effects.Fire(muzzle, aimPoint, hit, Occluders);
+            if (hit)
             {
                 ShotsHit++;
                 GameManager.Instance?.NotifyShot();
-                _player.TakeDamage(ShotDamage, "你被检查员开枪击中了。");
+                _player.TakeDamage(ShotDamage, "你被检查员开枪击中了。", muzzle);
             }
 
             SetState(State.Recover);

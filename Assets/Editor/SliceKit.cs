@@ -29,6 +29,13 @@ namespace CheckoutDay6.Editor
             AssetDatabase.Refresh();
         }
 
+        /// <summary>Adds a mesh made elsewhere to the shared mesh asset.</summary>
+        public static Mesh Register(Mesh m)
+        {
+            NewMeshes.Add(m);
+            return m;
+        }
+
         /// <summary>Writes every generated mesh into one asset so the scene file stays small.</summary>
         public static void SaveMeshes()
         {

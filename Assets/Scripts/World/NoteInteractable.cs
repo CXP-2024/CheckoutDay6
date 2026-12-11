@@ -3,8 +3,10 @@ using UnityEngine;
 namespace CheckoutDay6
 {
     /// <summary>
-    /// A readable paper. Reading pauses time; what it unlocks is decided by
-    /// <see cref="GameManager.CloseNote"/> from <see cref="NoteId"/>.
+    /// A readable paper. The sheet itself carries the text (baked into its texture when the
+    /// scene is generated); reading means picking it up and holding it to the light. Time
+    /// does not stop. What the paper unlocks is decided by <see cref="GameManager.CloseNote"/>
+    /// from <see cref="NoteId"/>.
     /// </summary>
     public class NoteInteractable : MonoBehaviour, IInteractable
     {
@@ -12,6 +14,8 @@ namespace CheckoutDay6
         public string Title = "纸条";
         [TextArea(6, 16)] public string Body = "";
         public string Prompt = "[E] 看纸条";
+        /// <summary>Width and length of the sheet in metres (local X and Z).</summary>
+        public Vector2 Size = new Vector2(0.21f, 0.297f);
 
         [Header("Taken by the player after reading")]
         public bool TakenAfterRead;
@@ -30,7 +34,8 @@ namespace CheckoutDay6
 
         public void Interact(FirstPersonController player)
         {
-            GameManager.Instance?.OpenNote(this);
+            if (player != null && player.Actions != null) player.Actions.ReadNote(this);
+            else GameManager.Instance?.OpenNote(this);
         }
 
         public void SecondaryInteract(FirstPersonController player) { }

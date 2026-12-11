@@ -23,7 +23,8 @@ namespace CheckoutDay6
         public Transform HingePivot;
         public float Width = 0.9f;
         public float OpenAngle = 96f;
-        public float SwingSpeed = 5.5f;
+        /// <summary>The two lever handles (one per face). Pressed down before the leaf moves.</summary>
+        public Transform[] Levers;
         public DoorLock Lock = DoorLock.None;
         public bool IsOpen;
 
@@ -37,7 +38,13 @@ namespace CheckoutDay6
         public float QuietOpenNoise = 2.4f;
 
         private Quaternion _closedRot;
+        private Quaternion[] _leverRest;
         private float _swingSign = 1f;
+        private float _angle, _angleVel;
+        private float _delay;
+        private float _stiffness = 34f;
+        private float _lever, _leverHold;
+        private float _rattle;
 
         public Vector3 DoorwayCenter => transform.position;
         public Vector3 JambA => transform.position - transform.right * (Width * 0.5f);
@@ -48,6 +55,10 @@ namespace CheckoutDay6
         {
             if (HingePivot == null) HingePivot = transform;
             _closedRot = HingePivot.localRotation;
+            if (Levers == null) Levers = new Transform[0];
+            _leverRest = new Quaternion[Levers.Length];
+            for (int i = 0; i < Levers.Length; i++) _leverRest[i] = Levers[i] != null ? Levers[i].localRotation : Quaternion.identity;
+            if (IsOpen) _angle = OpenAngle * _swingSign;
         }
 
         private void OnEnable()
@@ -62,9 +73,41 @@ namespace CheckoutDay6
 
         private void Update()
         {
-            Quaternion target = IsOpen ? _closedRot * Quaternion.Euler(0f, OpenAngle * _swingSign, 0f) : _closedRot;
-            HingePivot.localRotation = Quaternion.Slerp(HingePivot.localRotation, target, Time.deltaTime * SwingSpeed);
+            float dt = Time.deltaTime;
+
+            // The handle goes down first and comes back up once the leaf is on its way.
+            _leverHold -= dt;
+            _lever = Mathf.MoveTowards(_lever, _leverHold > 0f ? 1f : 0f, dt * (_leverHold > 0f ? 14f : 5f));
+            _rattle = Mathf.Max(0f, _rattle - dt);
+            float shake = _rattle > 0f ? Mathf.Sin(_rattle * 42f) * Mathf.Clamp01(_rattle * 3f) : 0f;
+            for (int i = 0; i < Levers.Length; i++)
+                if (Levers[i] != null)
+                    Levers[i].localRotation = _leverRest[i] * Quaternion.Euler(0f, 0f, _lever * 30f + shake * 9f);
+
+            if (_delay > 0f) { _delay -= dt; return; }
+
+            // A weighted leaf on a spring: it gathers speed, swings a touch past and settles,
+            // and when it closes it meets the frame and stops dead.
+            float target = IsOpen ? OpenAngle * _swingSign : 0f;
+            // The last few degrees of a closing door are pulled home by the latch.
+            float stiffness = !IsOpen && Mathf.Abs(_angle) < 9f ? Mathf.Max(_stiffness, 70f) : _stiffness;
+            float damping = 2f * Mathf.Sqrt(stiffness) * (IsOpen ? 0.82f : 1.0f);
+            _angleVel += ((target - _angle) * stiffness - _angleVel * damping) * dt;
+            _angle += _angleVel * dt;
+            if (!IsOpen && Mathf.Abs(_angle) < 1.6f && Mathf.Abs(_angleVel) < 40f) { _angle = 0f; _angleVel = 0f; }
+            if (!IsOpen && _angle * _swingSign < 0f) { _angle = 0f; _angleVel = 0f; }
+            HingePivot.localRotation = _closedRot * Quaternion.Euler(0f, _angle + shake * 0.5f, 0f);
         }
+
+        /// <summary>The handle on the face nearest to a point, for a hand to land on.</summary>
+        public Transform LeverFacing(Vector3 worldPos)
+        {
+            if (Levers == null || Levers.Length == 0) return HingePivot;
+            bool front = Vector3.Dot(worldPos - transform.position, transform.forward) >= 0f;
+            return Levers[Mathf.Min(front ? 0 : 1, Levers.Length - 1)];
+        }
+
+        private void PressLever(float seconds) => _leverHold = seconds;
 
         public string GetPromptText(FirstPersonController player)
         {
@@ -87,6 +130,7 @@ namespace CheckoutDay6
             if (Lock == DoorLock.Sealed)
             {
                 GameAudio.Instance?.PlayRattle(transform.position);
+                Rattle(player);
                 SoundEmitter.Emit(transform.position, 4.5f, SoundCategory.PlayerDoorOrProp, player.gameObject);
                 if (!string.IsNullOrEmpty(SealedMessage)) gm?.SayNow(SealedSpeaker, SealedMessage, 4f);
                 if (Thumper != null) Thumper.TriggerSoon(1.1f);
@@ -98,6 +142,7 @@ namespace CheckoutDay6
                 if (gm == null || !gm.HasServiceKey)
                 {
                     GameAudio.Instance?.PlayRattle(transform.position);
+                    Rattle(player);
                     SoundEmitter.Emit(transform.position, 4.5f, SoundCategory.PlayerDoorOrProp, player.gameObject);
                     gm?.SayNow("", "锁着。得找到钥匙。", 2.2f);
                     return;
@@ -107,6 +152,15 @@ namespace CheckoutDay6
             }
 
             Toggle(player.gameObject, player.IsCrouching);
+            if (player.Actions != null) player.Actions.TouchDoor(this, 0.5f);
+        }
+
+        /// <summary>Locked: the handle goes down, the leaf shudders against the bolt, nothing gives.</summary>
+        private void Rattle(FirstPersonController player)
+        {
+            _rattle = 0.55f;
+            PressLever(0.45f);
+            if (player != null && player.Actions != null) player.Actions.TouchDoor(this, 0.55f);
         }
 
         public void SecondaryInteract(FirstPersonController player) { }
@@ -116,6 +170,13 @@ namespace CheckoutDay6
         {
             if (!IsOpen) SetSwingAwayFrom(actor.transform.position);
             IsOpen = !IsOpen;
+            // Careful hands move a door slowly; a normal push lets it go.
+            _stiffness = quiet ? 13f : 34f;
+            if (IsOpen)
+            {
+                _delay = quiet ? 0.2f : 0.13f;
+                PressLever(quiet ? 0.5f : 0.3f);
+            }
             GameAudio.Instance?.PlayDoor(transform.position, quiet, !IsOpen);
             SoundEmitter.Emit(transform.position, quiet ? QuietOpenNoise : OpenNoise, SoundCategory.PlayerDoorOrProp, actor);
         }
@@ -127,6 +188,9 @@ namespace CheckoutDay6
             if (Lock == DoorLock.Sealed) return false;
             SetSwingAwayFrom(enemy.transform.position);
             IsOpen = true;
+            _stiffness = 30f;
+            _delay = 0.1f;
+            PressLever(0.3f);
             GameAudio.Instance?.PlayDoor(transform.position, false, false);
             return true;
         }

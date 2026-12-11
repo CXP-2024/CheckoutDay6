@@ -47,6 +47,8 @@ namespace CheckoutDay6
 
         [Header("House")]
         public AudioClip[] FloorCreaks;
+        /// <summary>Something hard hitting wood or plaster: a bullet in the wall, a lid dropping, a body.</summary>
+        public AudioClip[] Impacts;
 
         [Header("Levels")]
         [Range(0f, 1f)] public float AmbienceVolume = 0.32f;
@@ -60,6 +62,8 @@ namespace CheckoutDay6
         private float _nextBreathAt;
         private float _nextCreakAt;
         private int _lastStep = -1, _lastBoot = -1;
+        private float _stun;
+        private AudioLowPassFilter _lowPass;
 
         private void Awake()
         {
@@ -118,6 +122,8 @@ namespace CheckoutDay6
             if (_ambience.isPlaying)
                 _ambience.volume = Mathf.MoveTowards(_ambience.volume, AmbienceVolume, dt * 0.15f);
 
+            UpdateStun(dt);
+
             // Heartbeat: slow loop when uneasy, fast loop when hunted.
             AudioClip wanted = _danger > 0.7f ? HeartbeatFast : HeartbeatSlow;
             float target = _danger < 0.12f ? 0f : Mathf.Lerp(0.2f, 1f, _danger) * HeartbeatVolume;
@@ -164,6 +170,33 @@ namespace CheckoutDay6
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// A gunshot wound or a blow to the head: everything goes dull and far away, then comes
+        /// back over a couple of seconds. Done with a low-pass on the listener, no added tone.
+        /// </summary>
+        public void Stun(float strength) => _stun = Mathf.Max(_stun, Mathf.Clamp01(strength));
+
+        /// <summary>Holds the world muffled, for being shut in a box or lying on the floor.</summary>
+        public float Muffle { get; set; }
+
+        private void UpdateStun(float dt)
+        {
+            _stun = Mathf.MoveTowards(_stun, 0f, dt * 0.42f);
+            float amount = Mathf.Max(_stun, Muffle);
+            if (amount <= 0.001f && _lowPass == null) return;
+            if (_lowPass == null)
+            {
+                var l = FindFirstObjectByType<AudioListener>();
+                if (l == null) return;
+                _lowPass = l.gameObject.GetComponent<AudioLowPassFilter>();
+                if (_lowPass == null) _lowPass = l.gameObject.AddComponent<AudioLowPassFilter>();
+            }
+            // Perceptually even sweep between open (22 kHz) and under a pillow (600 Hz).
+            float cutoff = Mathf.Exp(Mathf.Lerp(Mathf.Log(22000f), Mathf.Log(600f), Mathf.SmoothStep(0f, 1f, amount)));
+            _lowPass.cutoffFrequency = Mathf.Lerp(_lowPass.cutoffFrequency, cutoff, dt * 10f);
+            _lowPass.enabled = _lowPass.cutoffFrequency < 21000f;
         }
 
         // ------------------------------------------------------------------ one-shots
@@ -235,6 +268,18 @@ namespace CheckoutDay6
         public void PlayHide(Vector3 pos) => PlayAt(HideIn, pos, 0.65f, 0.06f, 14f);
         public void PlaySpotCheck(Vector3 pos) => PlayAt(DoorCreakOpen, pos, 0.9f, 0.05f, 18f, 1.15f);
         public void PlayDrawerSlam(Vector3 pos) => PlayAt(DrawerSlam, pos, 1f, 0.03f, 26f, 0.9f);
+
+        public void PlayImpact(Vector3 pos, float volume = 0.8f, float pitch = 1f)
+        {
+            if (Impacts == null || Impacts.Length == 0) return;
+            PlayAt(Impacts[Random.Range(0, Impacts.Length)], pos, volume, 0.08f, 24f, pitch);
+        }
+
+        /// <summary>Wardrobe doors and crate lids: a short creak, softer and higher than a room door.</summary>
+        public void PlayFurniture(Vector3 pos, bool closing, float volume = 0.4f)
+        {
+            PlayAt(closing ? DoorCreakClose : DoorCreakOpen, pos, volume, 0.08f, 10f, 1.3f);
+        }
 
         public void PlayFlashlight(bool on) => Ui(on ? SwitchOn : SwitchOff, 0.5f);
         public void PlayPaper() => Ui(PageTurn, 0.8f);
