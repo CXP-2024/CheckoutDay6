@@ -24,3 +24,5 @@
 /Assets/ThirdParty/**/*.png
 /Assets/ThirdParty/**/*.jpg
 /Assets/ThirdParty/**/*.exr
+/Assets/ThirdParty/**/*.otf
+/Assets/ThirdParty/**/*.ttf

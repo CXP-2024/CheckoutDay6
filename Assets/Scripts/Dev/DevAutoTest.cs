@@ -57,6 +57,8 @@ namespace CheckoutDay6
             File.WriteAllText(Path.Combine(_dir, "autotest.txt"), "", new UTF8Encoding(false));
             yield return RunAll();
             Write(_fails == 0 ? "ALL PASSED" : _fails + " FAILED");
+            // Let the last screenshot finish being written before the renderer is torn down.
+            yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit(_fails == 0 ? 0 : 3);
         }
 
@@ -88,14 +90,155 @@ namespace CheckoutDay6
             while (!condition() && Time.realtimeSinceStartup < end) yield return null;
         }
 
+        private IEnumerator Shot(string name)
+        {
+            ScreenCapture.CaptureScreenshot(Path.Combine(_dir, name + ".png"));
+            yield return null;
+            yield return null;
+        }
+
+        /// <summary>-ckUi: every page of the interface, photographed in the running game.</summary>
+        private IEnumerator UiShots(GameHUD hud)
+        {
+            _inspector.enabled = false;
+            yield return new WaitForSecondsRealtime(_gm.IntroDuration * 0.42f);
+            yield return Shot("ui_0_chapter_card");
+            yield return new WaitForSecondsRealtime(_gm.IntroDuration * 0.58f + 1.6f);
+
+            IEnumerator Look(Vector3 stand, Vector3 target)
+            {
+                _player.TeleportTo(new Vector3(stand.x, 0.02f, stand.z), Quaternion.identity);
+                yield return null;
+                Vector3 d = target - _player.PlayerCamera.transform.position;
+                _player.SetLook(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
+                yield return null;
+                yield return null;
+            }
+            IEnumerator PressE()
+            {
+                GameInput.SimulateInteractNextFrame();
+                yield return null;
+                yield return null;
+                yield return null;
+            }
+
+            // In play: at the desk, looking at the note, with the objective and the first-minute hint up.
+            NoteInteractable warning = null, notice = null;
+            foreach (var n in FindObjectsByType<NoteInteractable>(FindObjectsSortMode.None))
+            {
+                if (n.NoteId == "warning") warning = n;
+                if (n.NoteId == "seal_notice") notice = n;
+            }
+            if (warning != null)
+                yield return Look(warning.transform.position + new Vector3(-1.05f, 0f, 0.35f), warning.transform.position);
+            hud.DebugShowAll = true;
+            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Shot("ui_2_play");
+            hud.DebugShowAll = false;
+            hud.DebugTab = true;
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("ui_2d_slip");
+            hud.DebugTab = false;
+            yield return new WaitForSecondsRealtime(9.5f);
+            yield return Shot("ui_2a_play_quiet");
+
+            hud.DebugDanger = 0.55f;
+            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Shot("ui_2b_noticed");
+            hud.DebugDanger = 1f;
+            yield return new WaitForSecondsRealtime(1.8f);
+            for (int i = 0; i < 4; i++)
+            {
+                yield return Shot("ui_2c_hunted_" + i);
+                yield return new WaitForSecondsRealtime(0.11f);
+            }
+            hud.DebugDanger = -1f;
+            yield return new WaitForSecondsRealtime(2.2f);
+
+            // Reading: the handwritten note, then the office's memo.
+            if (warning != null)
+            {
+                yield return PressE();
+                yield return Until(() => _gm.NoteReady, 5f);
+                yield return new WaitForSecondsRealtime(1.4f);
+                yield return Shot("ui_5_note");
+                yield return PressE();
+                yield return Until(() => !_gm.IsReadingNote, 5f);
+                yield return Settle();
+                hud.DebugShowAll = true;
+                yield return new WaitForSecondsRealtime(1.2f);
+                yield return Shot("ui_2e_new_objective");
+                hud.DebugShowAll = false;
+            }
+            if (notice != null)
+            {
+                yield return Look(notice.transform.position + new Vector3(-0.65f, 0f, 0.65f), notice.transform.position);
+                yield return new WaitForSecondsRealtime(0.4f);
+                yield return Shot("ui_5a_notice_on_desk");
+                yield return PressE();
+                yield return Until(() => _gm.NoteReady, 5f);
+                yield return new WaitForSecondsRealtime(1.4f);
+                yield return Shot("ui_5b_notice");
+                yield return PressE();
+                yield return Until(() => !_gm.IsReadingNote, 5f);
+                yield return Settle();
+            }
+            // With something in the pockets, the slip again.
+            _gm.OnItemPicked(ItemId.ServiceKey, "service_key");
+            hud.DebugTab = true;
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("ui_2f_slip_pockets");
+            hud.DebugTab = false;
+            yield return new WaitForSecondsRealtime(0.8f);
+
+            _gm.SetPaused(true);
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return Shot("ui_3_pause");
+            hud.DebugSelect(3);
+            yield return new WaitForSecondsRealtime(0.07f);
+            yield return Shot("ui_3b_pause_leave_shudder");
+            yield return new WaitForSecondsRealtime(0.7f);
+            yield return Shot("ui_3c_pause_leave");
+            hud.DebugSettings(true);
+            yield return new WaitForSecondsRealtime(0.9f);
+            yield return Shot("ui_3d_settings");
+            hud.DebugSelect(1);
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Shot("ui_3e_settings_volume");
+            hud.DebugSettings(false);
+            yield return new WaitForSecondsRealtime(0.3f);
+            _gm.SetPaused(false);
+            yield return new WaitForSecondsRealtime(0.6f);
+
+            // Shot in the corridor, so the fall ends looking along the floor.
+            yield return Look(new Vector3(-6.2f, 0f, 4.1f), new Vector3(0f, 1.4f, 4.1f));
+            yield return new WaitForSecondsRealtime(0.5f);
+            _player.TakeDamage(999f, "你被检查员开枪击中了。", _player.transform.position + _player.transform.forward * 4f + _player.transform.right * 2f);
+            yield return Until(() => _gm.DeathAge > 2.75f, 6f);
+            yield return Shot("ui_4a_death_words");
+            yield return Until(() => _gm.DeathAge > 3.0f, 2f);
+            for (int i = 0; i < 6; i++) yield return Shot("ui_4b_stamp_" + i);
+            yield return Until(() => _gm.DeathAge > 4.4f, 3f);
+            yield return Shot("ui_4_death");
+            Note("interface pages photographed");
+        }
+
         /// <summary>A strip of screenshots across an action, so its motion can be looked at frame by frame.</summary>
         private IEnumerator Film(string tag, float seconds, int frames)
         {
+            var arms = _player != null ? _player.Arms : null;
+            if (arms != null) arms.ResetWristPeak();
+            string swivel = "";
             for (int i = 0; i < frames; i++)
             {
                 ScreenCapture.CaptureScreenshot(Path.Combine(_dir, $"film_{tag}_{i:00}.png"));
                 yield return new WaitForSecondsRealtime(seconds / frames);
+                if (arms != null) swivel += $" {arms.ElbowSwivel(false):F0}";
             }
+            // How hard the action was on each wrist before the joint limit stepped in
+            // (1 = the end of its range), and where the left elbow went to spare it.
+            if (arms != null)
+                Note($"film {tag}: wrist asked for {arms.WristLoadPeak(true):F2} left, {arms.WristLoadPeak(false):F2} right of its range; right elbow swung{swivel} degrees");
         }
 
         private Light _film;
@@ -157,6 +300,39 @@ namespace CheckoutDay6
             // strips. Never used for anything a player would see.
             FilmLight();
 
+            // A fresh run opens on the title screen and waits there.
+            bool ui = Array.IndexOf(Environment.GetCommandLineArgs(), "-ckUi") >= 0;
+            var hud = FindFirstObjectByType<GameHUD>();
+            Check("a fresh run opens on the title screen and waits", _gm.AtTitle && _gm.InputBlocked && Time.timeScale == 0f);
+            if (ui && hud != null)
+            {
+                yield return new WaitForSecondsRealtime(0.9f);
+                yield return Shot("ui_1a_title_fading_in");
+                yield return new WaitForSecondsRealtime(3.4f);
+                yield return Shot("ui_1_title");
+                var stage = FindFirstObjectByType<TitleStage>();
+                if (stage != null)
+                {
+                    stage.DebugPass();
+                    yield return new WaitForSecondsRealtime(2.7f);
+                    yield return Shot("ui_1d_title_someone_at_the_door");
+                    yield return new WaitForSecondsRealtime(3.2f);
+                }
+                hud.DebugSelect(1);
+                yield return new WaitForSecondsRealtime(0.08f);
+                yield return Shot("ui_1b_title_leave_shudder");
+                yield return new WaitForSecondsRealtime(0.7f);
+                yield return Shot("ui_1c_title_leave");
+                hud.DebugSelect(0);
+            }
+            _gm.BeginNight();
+            Check("starting the night leaves the title screen", !_gm.AtTitle && Time.timeScale == 1f);
+            if (ui && hud != null)
+            {
+                yield return UiShots(hud);
+                yield break;
+            }
+
             // Let the title card finish before looking at anything.
             yield return new WaitForSecondsRealtime(_gm.IntroDuration + 1.2f);
 
@@ -179,6 +355,30 @@ namespace CheckoutDay6
                     n++;
                 }
                 Note($"{n} screenshots saved");
+            }
+
+            // -ckLook "name,x,z,pitch,yaw;...": extra screenshots from anywhere, for chasing
+            // something that only shows from one spot. -ckMoonNear moves the moon's shadow
+            // near plane first.
+            string[] args = Environment.GetCommandLineArgs();
+            int moonNear = Array.IndexOf(args, "-ckMoonNear");
+            if (moonNear >= 0)
+                foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if (l.name == "Moon") l.shadowNearPlane = float.Parse(args[moonNear + 1], System.Globalization.CultureInfo.InvariantCulture);
+            int lookArg = Array.IndexOf(args, "-ckLook");
+            if (lookArg >= 0)
+            {
+                foreach (string one in args[lookArg + 1].Split(';'))
+                {
+                    string[] f = one.Split(',');
+                    float V(int k) => float.Parse(f[k], System.Globalization.CultureInfo.InvariantCulture);
+                    _player.TeleportTo(new Vector3(V(1), 0.02f, V(2)), Quaternion.Euler(0f, V(4), 0f));
+                    _player.SetLook(V(4), V(3));
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    ScreenCapture.CaptureScreenshot(Path.Combine(_dir, $"look_{f[0]}.png"));
+                    yield return null;
+                    yield return null;
+                }
             }
             _player.SetFlashlight(false);
             _inspector.enabled = true;
@@ -323,8 +523,12 @@ namespace CheckoutDay6
                 float hp2 = _player.Health;
                 _player.EnterHiding(nearest);
                 yield return Until(() => _player.IsConcealed, 8f);
+                // Concealed is true a frame or two before the doors have travelled their last few
+                // degrees; give them that, and no more, before looking.
+                float shutAt = Time.time;
+                yield return Until(() => nearest.OpenAmount < 0.05f, 0.5f);
                 Check("climbing in ends with the player shut inside", _player.IsConcealed && nearest.OpenAmount < 0.05f,
-                    $"concealed {_player.IsConcealed}, doors open {nearest.OpenAmount:F2}");
+                    $"concealed {_player.IsConcealed}, doors open {nearest.OpenAmount:F2}, shut {Time.time - shutAt:F2} s after");
                 Check("hiding unseen is not flagged as seen", !nearest.WasPlayerSeenEntering);
                 SoundEmitter.Emit(nearest.transform.position, 40f, SoundCategory.PlayerDoorOrProp, _player.gameObject);
                 t0 = Time.time;
@@ -533,7 +737,7 @@ namespace CheckoutDay6
                     Vector3.Dot(warning.transform.up, -cam.forward) > 0.85f && Vector3.Dot(warning.transform.forward, cam.up) > 0.85f,
                     $"paper at {inView.x:F2}, {inView.y:F2}, {inView.z:F2} in view space");
                 Check("reading does not stop the clock", Time.timeScale == 1f);
-                yield return new WaitForSecondsRealtime(0.4f);
+                yield return new WaitForSecondsRealtime(1.2f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_reading_note.png"));
                 yield return null;
                 yield return null;
@@ -592,7 +796,7 @@ namespace CheckoutDay6
                 if (bed != null) bed.Interact(_player);
                 Check("lying down ends the night", _gm.IsEnded);
                 yield return Film("lie_down", 2.2f, 5);
-                yield return new WaitForSecondsRealtime(1.2f);
+                yield return new WaitForSecondsRealtime(2.6f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(_dir, "shot_end_card.png"));
                 yield return null;
                 yield return null;

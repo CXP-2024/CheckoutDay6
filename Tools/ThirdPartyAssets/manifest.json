@@ -1893,5 +1893,50 @@
   "path": "PolyHavenTextures/white_plaster_02/white_plaster_02_arm_1k.jpg",
   "size": 191017,
   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_arm_1k.jpg"
+ },
+ {
+  "path": "Fonts/SourceHanSerifCN-ExtraLight.otf",
+  "size": 10444316,
+  "url": "https://github.com/adobe-fonts/source-han-serif/raw/release/SubsetOTF/CN/SourceHanSerifCN-ExtraLight.otf"
+ },
+ {
+  "path": "Fonts/SourceHanSerifCN-Regular.otf",
+  "size": 11626108,
+  "url": "https://github.com/adobe-fonts/source-han-serif/raw/release/SubsetOTF/CN/SourceHanSerifCN-Regular.otf"
+ },
+ {
+  "path": "Fonts/LongCang-Regular.ttf",
+  "size": 5162508,
+  "url": "https://github.com/google/fonts/raw/main/ofl/longcang/LongCang-Regular.ttf"
+ },
+ {
+  "path": "Fonts/ZhiMangXing-Regular.ttf",
+  "size": 4063532,
+  "url": "https://github.com/google/fonts/raw/main/ofl/zhimangxing/ZhiMangXing-Regular.ttf"
+ },
+ {
+  "path": "Fonts/SpecialElite-Regular.ttf",
+  "size": 166180,
+  "url": "https://github.com/google/fonts/raw/main/apache/specialelite/SpecialElite-Regular.ttf"
+ },
+ {
+  "path": "Fonts/LICENSE-SourceHanSerif.txt",
+  "size": 4463,
+  "url": "https://github.com/adobe-fonts/source-han-serif/raw/release/LICENSE.txt"
+ },
+ {
+  "path": "Fonts/LICENSE-LongCang-OFL.txt",
+  "size": 4390,
+  "url": "https://github.com/google/fonts/raw/main/ofl/longcang/OFL.txt"
+ },
+ {
+  "path": "Fonts/LICENSE-ZhiMangXing-OFL.txt",
+  "size": 4397,
+  "url": "https://github.com/google/fonts/raw/main/ofl/zhimangxing/OFL.txt"
+ },
+ {
+  "path": "Fonts/LICENSE-SpecialElite-Apache.txt",
+  "size": 11358,
+  "url": "https://github.com/google/fonts/raw/main/apache/specialelite/LICENSE.txt"
  }
 ]

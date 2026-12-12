@@ -99,6 +99,7 @@ namespace CheckoutDay6.Editor
             FurnishRoom006();
             DressCorridor();
             BuildLighting();
+            DressTitle();
             BuildMarkers();
 
             SliceKit.MarkStatic(_geo.gameObject);
@@ -253,7 +254,16 @@ namespace CheckoutDay6.Editor
             Slab("Floor_Archive", 0f, 5f, -3f, 3f, -0.2f, 0f, dormFloor);
             Slab("Floor_006", 0f, 3.6f, 5.2f, 10.2f, -0.2f, 0f, guestFloor);
             // One ceiling and a dark ground plate under the sealed parts of the plan.
-            Slab("Ceiling", -7.4f, 7.4f, -10.4f, 10.4f, H, H + 0.25f, ceiling, false);
+            // The ceiling is laid in tiles rather than as one slab: a shadow map bends a
+            // triangle that reaches far outside what it covers, and a roof made of two of
+            // them let moonlight in along the tops of the walls.
+            var roof = new GameObject("Ceiling").transform;
+            roof.SetParent(_geo, false);
+            const int tilesX = 6, tilesZ = 8;
+            for (int i = 0; i < tilesX; i++)
+                for (int j = 0; j < tilesZ; j++)
+                    Slab($"Ceiling_{i}_{j}", Mathf.Lerp(-7.4f, 7.4f, i / (float)tilesX), Mathf.Lerp(-7.4f, 7.4f, (i + 1) / (float)tilesX),
+                        Mathf.Lerp(-10.4f, 10.4f, j / (float)tilesZ), Mathf.Lerp(-10.4f, 10.4f, (j + 1) / (float)tilesZ), H, H + 0.25f, ceiling, false, roof);
             Slab("Ground", -9f, 9f, -12f, 12f, -0.45f, -0.21f, _cap, false);
 
             Finish N = _fNone, C = _fCorridor, D = _fDorm, G = _fGuest, S = _fService, A = _fArchive;
@@ -295,12 +305,12 @@ namespace CheckoutDay6.Editor
             Wall(0f, -3f, 0f, 3f, S, A, true, true);
         }
 
-        private static void Slab(string name, float x0, float x1, float z0, float z1, float y0, float y1, Material mat, bool collider = true)
+        private static void Slab(string name, float x0, float x1, float z0, float z1, float y0, float y1, Material mat, bool collider = true, Transform parent = null)
         {
             var size = new Vector3(x1 - x0, y1 - y0, z1 - z0);
             var center = new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
             var go = new GameObject(name);
-            go.transform.SetParent(_geo, false);
+            go.transform.SetParent(parent != null ? parent : _geo, false);
             go.transform.position = center;
             go.AddComponent<MeshFilter>().sharedMesh = SliceKit.WorldBox(size, center);
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
@@ -384,7 +394,9 @@ namespace CheckoutDay6.Editor
             root.SetParent(wall, false);
             root.localPosition = new Vector3(s, SillH, 0f);
             float d = T + 0.06f;
-            SliceKit.Piece("Sill", root, new Vector3(0f, -0.02f, -0.03f), new Vector3(WinW + 0.12f, 0.04f, d + 0.1f), _trimWood);
+            // The board stands 12 mm proud of the wall below it. Flush, its top and the wall's
+            // top share a plane and the two flicker through each other.
+            SliceKit.Piece("Sill", root, new Vector3(0f, -0.008f, -0.03f), new Vector3(WinW + 0.12f, 0.04f, d + 0.1f), _trimWood);
             SliceKit.Piece("Head", root, new Vector3(0f, WinH - 0.025f, 0f), new Vector3(WinW, 0.05f, d), _trimWood);
             SliceKit.Piece("JambA", root, new Vector3(-WinW * 0.5f + 0.025f, WinH * 0.5f, 0f), new Vector3(0.05f, WinH, d), _trimWood);
             SliceKit.Piece("JambB", root, new Vector3(WinW * 0.5f - 0.025f, WinH * 0.5f, 0f), new Vector3(0.05f, WinH, d), _trimWood);
@@ -482,6 +494,7 @@ namespace CheckoutDay6.Editor
             textRenderer.sharedMaterial = _signMat;
             var sign = textGo.AddComponent<WorldSignLabel>();
             sign.ChineseLabel = label;
+            sign.SignFont = AssetDatabase.LoadAssetAtPath<Font>(FontDir + "/SourceHanSerifCN-Regular.otf");
             sign.SignShaderTemplate = _signMat;
 
             if (lightUnderDoor)
@@ -685,14 +698,14 @@ namespace CheckoutDay6.Editor
         }
 
         /// <summary>A loose sheet with its text baked onto the upper face. Lies flat, long side along local Z.</summary>
-        private static GameObject Paper(string name, Vector3 pos, float yaw, Vector2 size, Material face)
+        private static GameObject Paper(string name, Vector3 pos, float yaw, Vector2 size, Material face, Material back)
         {
             var go = new GameObject(name);
             go.transform.SetParent(_dyn, false);
             go.transform.position = pos + Vector3.up * 0.002f;
             go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             go.AddComponent<MeshFilter>().sharedMesh = SliceKit.Register(SliceFx.Sheet(size, "Sheet_" + name));
-            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { face, _paper };
+            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { face, back };
             var box = go.AddComponent<BoxCollider>();
             box.size = new Vector3(size.x + 0.09f, 0.08f, size.y + 0.08f);
             box.center = new Vector3(0f, 0.03f, 0f);
@@ -716,7 +729,9 @@ namespace CheckoutDay6.Editor
         {
             StaffBed(-5.9f, -9.55f, 0f);
             SliceKit.Prop("ClassicConsole_01", _props, new Vector3(-2.82f, 0f, -7.6f), 90f);
-            SliceKit.Prop("desk_lamp_arm_01", _props, new Vector3(-2.8f, 0.95f, -8.15f), 200f, 1f, false);
+            // The lamp's two arms fold in one plane; that plane runs along the wall, clear of it,
+            // with the head coming back over the desk towards the note.
+            DeskLamp(new Vector3(-2.75f, 0.95f, -8.07f), 290f);
             SliceKit.Prop("ArmChair_01", _props, new Vector3(-6.0f, 0f, -5.82f), 180f);
             Wardrobe("Spot_DormWardrobe", -3.3f, -9.8f, 0f);
             SliceKit.Prop("steel_frame_shelves_01", _props, new Vector3(-6.85f, 0f, -6.0f), 90f);
@@ -731,14 +746,29 @@ namespace CheckoutDay6.Editor
                 "布草间最里面那排架子，床单底下，我藏了一把档案室的备用钥匙。去看看六号那天的安排，看完你就明白我为什么要跑。\n\n" +
                 "路过 008 的时候蹲下来走。里面的东西听得见脚步。\n\n" +
                 "——还没来得及走的人";
-            var warningSize = new Vector2(0.17f, 0.24f);
-            var warningFace = SliceFx.BakeNote("warning", SliceFx.NoteStyle.Handwritten, warningTitle, warningBody, Report);
-            var note = Paper("Note_Warning", new Vector3(-2.82f, 0.95f, -7.35f), 82f, warningSize, warningFace).AddComponent<NoteInteractable>();
+            // The house notepaper is a little squarer than a metric sheet; every note keeps its shape.
+            var warningSize = new Vector2(0.2f, 0.27f);
+            var warningFace = SliceFx.BakeNote("warning", SliceFx.NoteStyle.Handwritten, warningTitle, warningBody, Report, out var warningBack);
+            var note = Paper("Note_Warning", new Vector3(-2.82f, 0.95f, -7.35f), 82f, warningSize, warningFace, warningBack).AddComponent<NoteInteractable>();
             note.NoteId = "warning";
             note.Title = warningTitle;
             note.Prompt = "[E] 拿起纸条";
             note.Size = warningSize;
             note.Body = warningBody;
+        }
+
+        /// <summary>
+        /// Yaw 200 lays the arms along world X with the head towards -X; every 90 degrees more
+        /// turns that a quarter clockwise seen from above. The plane of the arms has to stay
+        /// 20 cm off any wall, or the elbow and the shade end up inside it.
+        /// </summary>
+        private static void DeskLamp(Vector3 at, float yaw)
+        {
+            var lamp = SliceKit.Prop("desk_lamp_arm_01", _props, at, yaw, 1f, false);
+            // The model's flex is a curve that does not survive export; only its two end
+            // sleeves do, and they hang in the air beside the lamp.
+            foreach (var r in lamp.GetComponentsInChildren<Renderer>(true))
+                if (r.name.EndsWith("_wire")) r.enabled = false;
         }
 
         private static void FurnishLinen()
@@ -818,7 +848,7 @@ namespace CheckoutDay6.Editor
                 SliceKit.Prop("drawer_cabinet", _props, new Vector3(0.38f, 0f, z), 90f);
             SliceKit.Prop("vintage_cabinet_01", _props, new Vector3(1.9f, 0f, 2.55f), 180f);
             SliceKit.Prop("ClassicConsole_01", _props, new Vector3(2.7f, 0f, -2.58f), 0f);
-            SliceKit.Prop("desk_lamp_arm_01", _props, new Vector3(3.2f, 0.95f, -2.6f), -30f, 1f, false);
+            DeskLamp(new Vector3(3.2f, 0.95f, -2.58f), 200f);
             SliceKit.Prop("WoodenChair_01", _props, new Vector3(2.7f, 0f, -1.75f), 180f, 0.55f);
             Wardrobe("Spot_ArchiveCabinet", 4.1f, 2.6f, 180f, "立柜");
 
@@ -831,9 +861,9 @@ namespace CheckoutDay6.Editor
                 "四、夜班提神茶照常向留守员工供应，剂量按对照组方案执行，直至封楼。\n\n" +
                 "五、008 房按“已退房”登记，不再另行处置。\n\n" +
                 "　　　　　　　　　　　　　　　　管家办公室";
-            var noticeSize = new Vector2(0.21f, 0.297f);
-            var noticeFace = SliceFx.BakeNote("seal_notice", SliceFx.NoteStyle.Official, noticeTitle, noticeBody, Report);
-            var notice = Paper("Note_SealNotice", new Vector3(2.55f, 0.95f, -2.52f), -8f, noticeSize, noticeFace).AddComponent<NoteInteractable>();
+            var noticeSize = new Vector2(0.21f, 0.2834f);
+            var noticeFace = SliceFx.BakeNote("seal_notice", SliceFx.NoteStyle.Official, noticeTitle, noticeBody, Report, out var noticeBack);
+            var notice = Paper("Note_SealNotice", new Vector3(2.55f, 0.95f, -2.52f), -8f, noticeSize, noticeFace, noticeBack).AddComponent<NoteInteractable>();
             notice.NoteId = "seal_notice";
             notice.Title = noticeTitle;
             notice.Prompt = "[E] 拿起这份通知";
@@ -877,7 +907,7 @@ namespace CheckoutDay6.Editor
         {
             SliceKit.Prop("Sofa_01", _props, new Vector3(-5.5f, 0f, 0f), 90f);
             SliceKit.Prop("korean_fire_extinguisher_01", _props, new Vector3(6.9f, 0f, -4.85f), -90f, 1f, false);
-            SliceKit.Prop("WetFloorSign_01", _props, new Vector3(4.55f, 0f, 4.75f), -20f, 1f, false);
+            _signBy008 = SliceKit.Prop("WetFloorSign_01", _props, new Vector3(4.55f, 0f, 4.75f), -20f, 1f, false);
             SliceKit.Prop("ClassicNightstand_01", _props, new Vector3(1.5f, 0f, -4.85f), 0f);
             HideCrate("Spot_CorridorCrate", 6.55f, -1.9f, -90f);
 
@@ -900,6 +930,140 @@ namespace CheckoutDay6.Editor
             SliceKit.Piece("Plate", tray, new Vector3(-0.07f, 0.03f, 0f), new Vector3(0.22f, 0.012f, 0.22f), _paper);
             SliceKit.Piece("Cover", tray, new Vector3(-0.07f, 0.07f, 0f), new Vector3(0.18f, 0.07f, 0.18f), _brass);
             SliceKit.Piece("Cup", tray, new Vector3(0.15f, 0.06f, 0.06f), new Vector3(0.07f, 0.08f, 0.07f), _paper);
+        }
+
+        // ------------------------------------------------------------------ the title screen's set
+
+        private static GameObject _titleSet, _signBy008;
+        private static Light _titleSpill, _titleLamp;
+        private static Transform _titlePasser;
+        private static readonly Vector3 PasserFrom = new Vector3(6.25f, 0.9f, 8.8f), PasserTo = new Vector3(6.22f, 0.9f, 5.63f);
+
+        /// <summary>
+        /// Behind 008, for the title screen only: a lamp, the lit wall seen through the gap
+        /// of the door, something that comes up to the door and stands in the light, and
+        /// dust in what falls through into the corridor. Saved switched off; TitleStage
+        /// turns it on while the title is up.
+        /// </summary>
+        private static void DressTitle()
+        {
+            _titleSet = new GameObject("TitleSet");
+            var set = _titleSet.transform;
+            Color warm = new Color(1f, 0.64f, 0.34f);
+
+            // What the open door shows: a strip of the room's own wall and floor in lamplight.
+            var wall = SliceKit.Textured("Wall_Guest", "beige_wall_001", 2.0f, new Color(0.92f, 0.84f, 0.7f), 0.12f);
+            var floor = SliceKit.Textured("Floor_Guest", "herringbone_parquet", 1.6f, new Color(0.72f, 0.6f, 0.5f), 0.45f);
+            SliceKit.Piece("Wall", set, new Vector3(7.07f, 1.4f, 6.6f), new Vector3(0.02f, 2.8f, 2.6f), wall);
+            SliceKit.Piece("Floor", set, new Vector3(5.6f, -0.01f, 6.6f), new Vector3(3.2f, 0.02f, 2.6f), floor);
+            _titleLamp = NewLight("RoomLamp", set, new Vector3(6.2f, 1.7f, 6.3f), LightType.Point, warm, 8.5f, 3.6f, false);
+
+            // The lamp itself stands deep in the room; what leaves through the door falls
+            // across the carpet toward whoever is watching.
+            _titleSpill = NewLight("Spill", set, new Vector3(6.6f, 1.25f, 6.55f), LightType.Spot, warm, 420f, 10f, true);
+            _titleSpill.transform.rotation = Quaternion.LookRotation(new Vector3(5.78f, 0.5f, 5.5f) - _titleSpill.transform.position);
+            _titleSpill.spotAngle = 56f;
+            _titleSpill.innerSpotAngle = 22f;
+            _titleSpill.shadowStrength = 1f;
+
+            // The title is printed darker than the night is played: the corridor sinks, the
+            // doorway is the one thing left burning. Gone with the rest of the set.
+            var grade = NewProfile("NightSlice_TitleGrade");
+            var tone = AddTo<ColorAdjustments>(grade);
+            tone.postExposure.Override(-0.4f);
+            tone.contrast.Override(14f);
+            tone.saturation.Override(-12f);
+            tone.colorFilter.Override(new Color(1f, 0.95f, 0.88f));
+            var edge = AddTo<Vignette>(grade);
+            edge.intensity.Override(0.46f);
+            edge.smoothness.Override(0.55f);
+            edge.color.Override(Color.black);
+            EditorUtility.SetDirty(grade);
+            LensVolume("TitleGrade", set, grade, 12f).weight = 1f;
+
+            // Only ever seen as the light going out: it fills the doorway as the eye sees it.
+            _titlePasser = SliceKit.Piece("Passer", set, PasserFrom, new Vector3(0.6f, 1.8f, 0.56f), _cap).transform;
+
+            var moteMat = SliceFx.SpriteMaterial("DustMote", SliceFx.PuffTexture(), new Color(1f, 0.8f, 0.55f, 0.5f), true);
+            var dustGo = new GameObject("Dust");
+            dustGo.transform.SetParent(set, false);
+            dustGo.transform.position = new Vector3(4.6f, 1.0f, 4.2f);
+            var ps = dustGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.useUnscaledTime = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 13f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.004f, 0.02f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.004f, 0.012f);
+            main.startColor = new Color(1f, 1f, 1f, 0.55f);
+            main.maxParticles = 220;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var emission = ps.emission;
+            emission.rateOverTime = 18f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(2.4f, 1.8f, 2.0f);
+            shape.randomDirectionAmount = 1f;
+            var drift = ps.noise;
+            drift.enabled = true;
+            drift.strength = 0.012f;
+            drift.frequency = 0.35f;
+            var fade = ps.colorOverLifetime;
+            fade.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            fade.color = grad;
+            var rend = dustGo.GetComponent<ParticleSystemRenderer>();
+            rend.sharedMaterial = moteMat;
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+
+            _titleSet.SetActive(false);
+        }
+
+        /// <summary>The camera the title is filmed with, and the component that runs the set.</summary>
+        private static void BuildTitleStage(FirstPersonController player)
+        {
+            var root = new GameObject("TitleStage");
+            _titleSet.transform.SetParent(root.transform, true);
+
+            var camGo = new GameObject("TitleCamera") { layer = 2 };
+            camGo.transform.SetParent(root.transform, false);
+            camGo.transform.position = new Vector3(1.5f, 1.0f, 3.45f);
+            camGo.transform.rotation = Quaternion.Euler(-1f, 76f, 1.2f);
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 42f;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 60f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.012f, 0.018f, 0.034f);
+            cam.allowHDR = true;
+            cam.depth = 1f;
+            cam.enabled = false;
+            var data = camGo.AddComponent<UniversalAdditionalCameraData>();
+            data.renderPostProcessing = true;
+            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.renderShadows = true;
+
+            var stage = root.AddComponent<TitleStage>();
+            stage.StageCamera = cam;
+            stage.PlayerCamera = player.PlayerCamera;
+            stage.Door = GameObject.Find("Door_008").GetComponent<DoorInteractable>();
+            stage.Ajar = -35f;
+            stage.Set = _titleSet;
+            stage.Spill = _titleSpill;
+            stage.Lamp = _titleLamp;
+            stage.Passer = _titlePasser;
+            stage.PasserFrom = PasserFrom;
+            stage.PasserTo = PasserTo;
+            // Out of the shot: the plastic floor sign, and the inspector, who has not come up yet.
+            var hidden = new List<Renderer>();
+            if (_signBy008 != null) hidden.AddRange(_signBy008.GetComponentsInChildren<Renderer>());
+            var inspector = UnityEngine.Object.FindFirstObjectByType<InspectorAI>();
+            if (inspector != null) hidden.AddRange(inspector.GetComponentsInChildren<Renderer>());
+            stage.Hidden = hidden.ToArray();
         }
 
         private static Texture2D MakeStainTexture()
@@ -1001,6 +1165,11 @@ namespace CheckoutDay6.Editor
             var moon = NewLight("Moon", _lights, new Vector3(0f, 8f, 0f), LightType.Directional, new Color(0.56f, 0.68f, 1f), 5f, 0f, true);
             moon.transform.rotation = Quaternion.Euler(24f, 76f, 0f);
             moon.shadowStrength = 1f;
+            // Everything between the moon and the room has to be in the shadow map as it
+            // is. With the default near plane the roof and outer walls lie in front of it
+            // and are flattened onto it, which let a wedge of moonlight in under the ceiling
+            // from some angles. 25 m is more than the building measures along the light.
+            moon.shadowNearPlane = 25f;
 
             // Night mode: most wall lamps are off. One per stretch stays on, some of them failing.
             Sconce("Sconce_N_West", new Vector3(-3.6f, 1.85f, 5.1f), Vector3.back, true, 11f, 0.75f);
@@ -1017,10 +1186,10 @@ namespace CheckoutDay6.Editor
             NewLight("ExitGlow", _lights, new Vector3(0f, 2.25f, -4.75f), LightType.Point, new Color(0.3f, 1f, 0.55f), 2.2f, 4f, false);
 
             // Desk lamps: the dormitory's, and the one somebody left on in the archive.
-            var dorm = NewLight("DormLamp", _lights, new Vector3(-2.95f, 1.5f, -7.85f), LightType.Spot, new Color(1f, 0.76f, 0.5f), 14f, 6f, true);
+            var dorm = NewLight("DormLamp", _lights, new Vector3(-2.74f, 1.5f, -7.82f), LightType.Spot, new Color(1f, 0.76f, 0.5f), 14f, 6f, true);
             dorm.spotAngle = 115f;
             dorm.innerSpotAngle = 60f;
-            dorm.transform.rotation = Quaternion.Euler(72f, -70f, 0f);
+            dorm.transform.rotation = Quaternion.Euler(70f, -45f, 0f);
             NewLight("DormFill", _lights, new Vector3(-3.4f, 1.3f, -7.8f), LightType.Point, new Color(1f, 0.74f, 0.5f), 1.4f, 5f, false);
 
             var arch = NewLight("ArchiveLamp", _lights, new Vector3(3.05f, 1.5f, -2.45f), LightType.Spot, new Color(1f, 0.8f, 0.55f), 13f, 6f, true);
@@ -1099,6 +1268,9 @@ namespace CheckoutDay6.Editor
             View("14_Dorm_Door", -4.8f, -6.6f, 0f, 2f);
             View("15_Key_Shelf_F", -4.2f, -1.55f, 195f, 24f);
             View("16_Wardrobe_F", -3.9f, -8.0f, 160f, 4f);
+            View("17_Dorm_Lamp_Side", -3.3f, -9.2f, 15f, -12f);
+            View("18_Dorm_Window", -6.3f, -7.2f, 255f, 40f);
+            View("19_Archive_Lamp", 2.2f, -1.3f, 140f, 2f);
         }
 
         private static void Mark(string name, float x, float z)
@@ -1781,6 +1953,130 @@ namespace CheckoutDay6.Editor
             var hud = go.AddComponent<GameHUD>();
             hud.Player = player;
             hud.Interactor = player.GetComponent<PlayerInteractor>();
+            EquipHud(hud, go.transform);
+            BuildTitleStage(player);
+        }
+
+        // ------------------------------------------------------------------ interface
+
+        private const string FontDir = "Assets/ThirdParty/Fonts";
+        private const string UiArtDir = "Assets/Art/UI";
+
+        /// <summary>
+        /// Hands the HUD its type, the painted art (Assets/Art/UI/CodexPack), the few masks
+        /// Tools/UiArt/make_ui_art.py makes, its two shaders and the two lens volumes it
+        /// drives. The HUD lays everything out itself.
+        /// </summary>
+        private static void EquipHud(GameHUD hud, Transform parent)
+        {
+            hud.Brush = UiFont("ZhiMangXing-Regular.ttf");
+            hud.Hand = UiFont("LongCang-Regular.ttf");
+            hud.SerifRegular = UiFont("SourceHanSerifCN-Regular.otf");
+            hud.SerifLight = UiFont("SourceHanSerifCN-ExtraLight.otf");
+            hud.Typewriter = UiFont("SpecialElite-Regular.ttf");
+
+            hud.Logo = UiTexture("CodexPack/title_logo_day6.png", false);
+            hud.Paper = UiTexture("CodexPack/paper_note_blank.png", false);
+            hud.Stamp = UiTexture("CodexPack/stamp_checkout_red.png", false);
+            hud.Slash = UiTexture("CodexPack/brush_slash_red.png", false);
+            hud.KeyIcon = UiTexture("CodexPack/icon_key_008.png", false);
+            hud.Bandage = UiTexture("CodexPack/icon_bandage.png", false);
+            hud.Seal = UiTexture("seal_small.png", false);
+            hud.Grain = UiTexture("grain.png", true);
+            hud.Fog = UiTexture("fog.png", false);
+
+            hud.InkShader = Shader.Find("CheckoutDay6/UIInk");
+            hud.GrainShader = Shader.Find("CheckoutDay6/UIGrain");
+            if (hud.InkShader == null || hud.GrainShader == null) Report.AppendLine("MISSING UI SHADER");
+
+            // Being seen: the edges close in and redden, colours part, the picture pinches.
+            var danger = NewProfile("NightSlice_DangerLens");
+            var vig = AddTo<Vignette>(danger);
+            vig.intensity.Override(0.58f);
+            vig.smoothness.Override(0.62f);
+            vig.color.Override(new Color(0.17f, 0.012f, 0.01f));
+            AddTo<ChromaticAberration>(danger).intensity.Override(0.8f);
+            AddTo<LensDistortion>(danger).intensity.Override(-0.2f);
+            var drained = AddTo<ColorAdjustments>(danger);
+            drained.saturation.Override(-44f);
+            drained.contrast.Override(22f);
+            AddTo<FilmGrain>(danger).intensity.Override(0.6f);
+            EditorUtility.SetDirty(danger);
+            hud.DangerVolume = LensVolume("DangerLens", parent, danger, 20f);
+
+            // Menus: the room is still there, out of focus. The HUD sets the stop.
+            var blur = NewProfile("NightSlice_MenuBlur");
+            var dof = AddTo<DepthOfField>(blur);
+            dof.mode.Override(DepthOfFieldMode.Bokeh);
+            dof.focusDistance.Override(0.1f);
+            dof.focalLength.Override(10f);
+            dof.aperture.Override(1f);
+            EditorUtility.SetDirty(blur);
+            hud.BlurVolume = LensVolume("MenuBlur", parent, blur, 30f);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static Font UiFont(string file)
+        {
+            var font = AssetDatabase.LoadAssetAtPath<Font>(FontDir + "/" + file);
+            if (font == null) Report.AppendLine("MISSING FONT " + file + " (run Tools/ThirdPartyAssets/fetch_third_party.py)");
+            return font;
+        }
+
+        private static Texture2D UiTexture(string file, bool data)
+        {
+            string path = UiArtDir + "/" + file;
+            if (AssetImporter.GetAtPath(path) is TextureImporter imp)
+            {
+                // data = a mask read as numbers (grain, wear); otherwise a printed mark with its own alpha.
+                bool changed = imp.sRGBTexture == data || imp.mipmapEnabled || imp.alphaIsTransparency == data
+                    || imp.textureCompression != TextureImporterCompression.Uncompressed
+                    || imp.npotScale != TextureImporterNPOTScale.None
+                    || imp.wrapMode != (data ? TextureWrapMode.Repeat : TextureWrapMode.Clamp);
+                if (changed)
+                {
+                    imp.textureType = TextureImporterType.Default;
+                    imp.sRGBTexture = !data;
+                    imp.alphaIsTransparency = !data;
+                    imp.mipmapEnabled = false;
+                    imp.npotScale = TextureImporterNPOTScale.None;
+                    imp.textureCompression = TextureImporterCompression.Uncompressed;
+                    imp.wrapMode = data ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+                    imp.filterMode = FilterMode.Bilinear;
+                    imp.SaveAndReimport();
+                }
+            }
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (tex == null) Report.AppendLine("MISSING UI ART " + file);
+            return tex;
+        }
+
+        private static VolumeProfile NewProfile(string name)
+        {
+            string path = SliceKit.ArtDir + "/" + name + ".asset";
+            AssetDatabase.DeleteAsset(path);
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+            return profile;
+        }
+
+        private static TC AddTo<TC>(VolumeProfile profile) where TC : VolumeComponent
+        {
+            var c = profile.Add<TC>(true);
+            AssetDatabase.AddObjectToAsset(c, profile);
+            return c;
+        }
+
+        private static Volume LensVolume(string name, Transform parent, VolumeProfile profile, float priority)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var v = go.AddComponent<Volume>();
+            v.isGlobal = true;
+            v.priority = priority;
+            v.weight = 0f;
+            v.sharedProfile = profile;
+            return v;
         }
 
         // ------------------------------------------------------------------ audio
@@ -1991,6 +2287,22 @@ namespace CheckoutDay6.Editor
             cam.targetTexture = null;
             rt.Release();
             Report.AppendLine($"{n} editor views rendered");
+
+            // The title screen's set, dressed and filmed with its own camera.
+            var stage = UnityEngine.Object.FindFirstObjectByType<TitleStage>();
+            if (stage != null && stage.StageCamera != null)
+            {
+                torch.enabled = false;
+                stage.Dress(true);
+                stage.StageCamera.enabled = true;
+                var wide = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
+                Capture(stage.StageCamera, wide, Path.Combine(outDir, "title_stage.png"));
+                Capture(stage.StageCamera, wide, Path.Combine(outDir, "title_stage.png"));
+                stage.StageCamera.targetTexture = null;
+                stage.StageCamera.enabled = false;
+                stage.Dress(false);
+                wide.Release();
+            }
         }
 
         private static void Capture(Camera cam, RenderTexture rt, string file)

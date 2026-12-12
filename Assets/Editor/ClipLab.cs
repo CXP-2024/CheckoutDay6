@@ -151,7 +151,9 @@ namespace CheckoutDay6.Editor
                     // clip's own staging (and would carry a first-person arm through whatever
                     // stands beside the target), so it is capped.
                     p.Up[i] = Mathf.Clamp(Vector3.Dot(d, upAxis) / len, -0.22f, 0.22f);
-                    p.Out[i] = Mathf.Clamp(Vector3.Dot(d, outAxis) / len, -0.22f, 0.22f);
+                    // Sideways the cap is tighter: seen from the eyes, a hand that swings in from
+                    // far out puts the whole sleeve across the view.
+                    p.Out[i] = Mathf.Clamp(Vector3.Dot(d, outAxis) / len, -0.12f, 0.12f);
                     // How far round the wrist is: its distance from the start against its
                     // distance from the end, so a wrist that swings wide on the way still
                     // counts from 0 to 1.

@@ -11,6 +11,8 @@ namespace CheckoutDay6
     {
         public string ChineseLabel = "";
         public Material SignShaderTemplate;
+        /// <summary>The face the building's plates are engraved in. Without it, whatever the machine has.</summary>
+        public Font SignFont;
 
         private static Font _sharedOsFont;
         private static Material _sharedDepthTestedMat;
@@ -20,6 +22,7 @@ namespace CheckoutDay6
             var tm = GetComponent<TextMesh>();
             if (tm == null) return;
 
+            if (_sharedOsFont == null && SignFont != null) _sharedOsFont = SignFont;
             if (_sharedOsFont == null)
             {
                 try

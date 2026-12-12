@@ -182,5 +182,66 @@ namespace CheckoutDay6
 #endif
             return Input.GetMouseButtonDown(0);
         }
+
+        // ---- menus ----
+
+        /// <summary>-1 for "up one item", +1 for "down one item", on the frame the key goes down.</summary>
+        public static int GetMenuStep()
+        {
+            if (Suppressed) return 0;
+#if ENABLE_INPUT_SYSTEM
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) return -1;
+                if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) return 1;
+                return 0;
+            }
+#endif
+            if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) return -1;
+            if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow)) return 1;
+            return 0;
+        }
+
+        /// <summary>-1 for "less", +1 for "more", on the frame the key goes down: A/D or the arrow keys.</summary>
+        public static int GetMenuSide()
+        {
+            if (Suppressed) return 0;
+#if ENABLE_INPUT_SYSTEM
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame) return -1;
+                if (kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame) return 1;
+                return 0;
+            }
+#endif
+            if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow)) return -1;
+            if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow)) return 1;
+            return 0;
+        }
+
+        public static bool GetConfirmPressed()
+        {
+            if (Suppressed) return default;
+#if ENABLE_INPUT_SYSTEM
+            var kb = Keyboard.current;
+            if (kb != null) return kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame;
+#endif
+            return Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E);
+        }
+
+        /// <summary>Where the mouse pointer is, in screen pixels. False when there is none to read.</summary>
+        public static bool GetPointer(out Vector2 position)
+        {
+            position = default;
+            if (Suppressed) return false;
+#if ENABLE_INPUT_SYSTEM
+            var mouse = Mouse.current;
+            if (mouse != null) { position = mouse.position.ReadValue(); return true; }
+#endif
+            position = Input.mousePosition;
+            return true;
+        }
     }
 }

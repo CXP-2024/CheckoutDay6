@@ -72,6 +72,19 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 
 材质由 `Assets/Editor/NightSliceBuilder.cs` 生成到 `Assets/Art/NightSlice/Materials/`，目前只用了颜色和法线两张图。
 
+## 界面字体
+
+界面与纸条用的字体全部随游戏打包（不依赖系统字体），位于 `Assets/ThirdParty/Fonts/`，授权文本与字体放在同一目录。
+
+| 字体 | 文件 | 用途 | 授权 | 来源 |
+| --- | --- | --- | --- | --- |
+| 钟齐志莽行书 Zhi Mang Xing | `ZhiMangXing-Regular.ttf` | 大标题、菜单选项、字幕里的说话人（毛笔行书） | SIL OFL 1.1 | `github.com/google/fonts`（`ofl/zhimangxing`） |
+| 龙藏体 Long Cang | `LongCang-Regular.ttf` | 手写：纸条正文、随身便笺、当前目标、交接单 | SIL OFL 1.1 | `github.com/google/fonts`（`ofl/longcang`） |
+| 思源宋体 Source Han Serif CN | `SourceHanSerifCN-Regular.otf`、`-ExtraLight.otf` | 楼方印刷品与界面小字（正文、极细标注）、门牌 | SIL OFL 1.1 | `github.com/adobe-fonts/source-han-serif`（release 分支 `SubsetOTF/CN`） |
+| Special Elite | `SpecialElite-Regular.ttf` | 时间码、按键标注（打字机体） | Apache 2.0 | `github.com/google/fonts`（`apache/specialelite`） |
+
+界面上的绘制素材（主标题字、撕边旧纸、「已退房」印章、红色枯笔划痕、钥匙牌、绷带）在 `Assets/Art/UI/CodexPack/`，由项目成员提供并直接提交在工程里，不是从外部站点下载的。`Assets/Art/UI/` 下其余几张（胶片噪点、黑雾、从标题字里裁出的小红印）由 `Tools/UiArt/make_ui_art.py` 生成。
+
 ## 音效
 
 位置：`Assets/ThirdParty/Audio/`。只保留了游戏实际用到的 57 个文件（约 28 MB），**直接提交在 git 里**，不需要恢复脚本。下载日期：2026-12-07，全部来自 <https://opengameart.org>。

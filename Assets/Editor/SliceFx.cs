@@ -9,12 +9,13 @@ namespace CheckoutDay6.Editor
 {
     /// <summary>
     /// Generated art for the night slice that is not geometry: the readable papers (text
-    /// baked into a texture, so the sheet in the player's hand is the thing they read), and
+    /// written onto the painted notepaper, so the sheet in the player's hand is the thing they read), and
     /// the small textures and particle systems behind a gunshot.
     /// </summary>
     public static class SliceFx
     {
         public const string NoteDir = SliceKit.ArtDir + "/Notes";
+        private const float NoteRest = CheckoutDay6.NoteInteractable.RestTone;
         public const string FxDir = SliceKit.ArtDir + "/Fx";
 
         public enum NoteStyle
@@ -70,81 +71,107 @@ namespace CheckoutDay6.Editor
 
         // ------------------------------------------------------------------ notes
 
-        /// <summary>
-        /// Lays out the text, rasterises it with an OS font and composes it onto aged paper.
-        /// Returns a Lit material with the result as its base map.
-        /// </summary>
-        public static Material BakeNote(string name, NoteStyle style, string title, string body, System.Text.StringBuilder report)
+        private const string PaperArt = "Assets/Art/UI/CodexPack/paper_note_blank.png";
+        private const string SealArt = "Assets/Art/UI/seal_small.png";
+        private const string FontDir = "Assets/ThirdParty/Fonts";
+
+        private static Font NoteFont(string file, System.Text.StringBuilder report)
         {
-            const int W = 1024, H = 1448;
+            var f = AssetDatabase.LoadAssetAtPath<Font>(FontDir + "/" + file);
+            if (f == null)
+            {
+                report?.AppendLine("MISSING FONT " + file + " (run Tools/ThirdPartyAssets/fetch_third_party.py)");
+                f = Font.CreateDynamicFontFromOSFont(new[] { "KaiTi", "SimSun" }, 48);
+            }
+            return f;
+        }
+
+        /// <summary>A PNG as it is on disk, top row first, whatever its import settings are.</summary>
+        private static Color32[] ReadPng(string path, out int w, out int h)
+        {
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            tex.LoadImage(File.ReadAllBytes(path));
+            w = tex.width;
+            h = tex.height;
+            Color32[] up = tex.GetPixels32();
+            var px = new Color32[up.Length];
+            for (int y = 0; y < h; y++) Array.Copy(up, (h - 1 - y) * w, px, y * w, w);
+            UnityEngine.Object.DestroyImmediate(tex);
+            return px;
+        }
+
+        /// <summary>
+        /// Writes a note on the house notepaper: the painted sheet (torn top edge, a fold,
+        /// tea stains, printed rules) with the text laid on its rules — by hand in pen, or
+        /// typed for an office memo, which also gets the office's seal. The sheet keeps its
+        /// torn outline: the material cuts it out. Returns the written face; the blank back
+        /// comes out in <paramref name="back"/>.
+        /// </summary>
+        public static Material BakeNote(string name, NoteStyle style, string title, string body, System.Text.StringBuilder report, out Material back)
+        {
+            // The sheet inside the painted file, and where its rules are printed.
+            const int CropX = 16, CropY = 16, W = 1061, H = 1432, Rules = 22;
+            const float Rule0 = 218f, Pitch = 53.7f;
             Directory.CreateDirectory(NoteDir);
 
             bool hand = style == NoteStyle.Handwritten;
-            Font font = Font.CreateDynamicFontFromOSFont(hand
-                ? new[] { "KaiTi", "STKaiti", "Microsoft YaHei" }
-                : new[] { "FangSong", "STFangsong", "SimSun", "Microsoft YaHei" }, 48);
-            Font heading = Font.CreateDynamicFontFromOSFont(new[] { "SimHei", "Microsoft YaHei" }, 48);
+            Font font = NoteFont(hand ? "LongCang-Regular.ttf" : "SourceHanSerifCN-Regular.otf", report);
+            Font heading = NoteFont("SourceHanSerifCN-Regular.otf", report);
+
+            // An office memo is the same pad turned over left to right, so the two sheets
+            // do not share one torn edge.
+            Color32[] art = ReadPng(PaperArt, out int aw, out int ah);
+            var paper = new Color32[W * H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    paper[y * W + x] = art[Mathf.Min(ah - 1, CropY + y) * aw + Mathf.Min(aw - 1, CropX + (hand ? x : W - 1 - x))];
 
             var glyphs = new List<Glyph>();
-            var rules = new List<float>();
-            var redBars = new List<Rect>();
             Vector2 seal = new Vector2(W - 290f, H - 280f);
             var rng = new System.Random(name.GetHashCode());
             float Jitter(float amount) => (float)(rng.NextDouble() * 2.0 - 1.0) * amount;
 
-            float left = hand ? 96f : 110f, right = W - (hand ? 84f : 110f);
-            int size = hand ? 54 : 46;
+            float left = hand ? 64f : 80f, right = W - (hand ? 60f : 80f);
+            int size = hand ? 52 : 38;
 
-            // Shrink the text until it fits the page.
+            // Shrink the text until it fits on the rules.
             for (; size >= 30; size -= 2)
             {
                 glyphs.Clear();
-                rules.Clear();
-                redBars.Clear();
-                float pitch = Mathf.Round(size * (hand ? 1.42f : 1.62f));
-                float y;
+                // The pad's printed head, above its red rule.
                 if (hand)
                 {
-                    y = 150f;
+                    Place(glyphs, heading, "静养楼　员工便笺", 32, left + 6f, 98f, true, 9f, null);
                 }
                 else
                 {
-                    // Red letterhead, a rule under it, then the subject line.
-                    string headText = "内部通知";
-                    int hs = 92;
-                    float hw = Measure(heading, headText, hs, 26f);
-                    Place(glyphs, heading, headText, hs, (W - hw) * 0.5f, 208f, true, 26f, null);
-                    redBars.Add(new Rect(left - 20f, 250f, right - left + 40f, 6f));
-                    redBars.Add(new Rect(left - 20f, 262f, right - left + 40f, 2f));
+                    Place(glyphs, heading, "内部通知", 46, left + 2f, 100f, true, 24f, null);
                     string tag = "不得张贴";
-                    Place(glyphs, heading, tag, 30, right - Measure(heading, tag, 30, 4f), 312f, true, 4f, null);
-                    y = 392f;
+                    Place(glyphs, heading, tag, 26, right - Measure(heading, tag, 26, 6f), 98f, true, 6f, null);
                 }
 
+                int n = 0;
+                float Line() => Rule0 + Pitch * n - (hand ? 7f : 10f);
                 foreach (string para in body.Split('\n'))
                 {
-                    if (para.Length == 0) { y += pitch * (hand ? 0.5f : 0.34f); continue; }
+                    if (para.Length == 0) { n++; continue; }
                     // The signature and the office name sit on the right, on one line.
                     if (para.StartsWith("——") || para.StartsWith("　　　　"))
                     {
                         string sig = para.Trim('　', ' ');
-                        if (!hand) y += pitch * 0.5f;
-                        float sx = right - Measure(font, sig, size, 0f) - (hand ? 10f : 60f);
-                        Place(glyphs, font, sig, size, sx, y, false, 0f, hand ? (Func<float>)(() => Jitter(1.6f)) : null);
-                        if (hand) rules.Add(y + size * 0.16f);
-                        seal = new Vector2(sx + Measure(font, sig, size, 0f) * 0.5f, y - size * 0.35f);
-                        y += pitch;
+                        float sx = right - Measure(font, sig, size, 0f) - (hand ? 8f : 70f);
+                        Place(glyphs, font, sig, size, sx, Line(), false, 0f, hand ? (Func<float>)(() => Jitter(2f)) : null);
+                        seal = new Vector2(sx + Measure(font, sig, size, 0f) * 0.5f, Line() - size * 0.4f);
+                        n++;
                         continue;
                     }
                     foreach (string line in Wrap(font, para, size, right - left))
                     {
-                        Place(glyphs, font, line, size, left + (hand ? Jitter(5f) : 0f), y, false, 0f, hand ? (Func<float>)(() => Jitter(1.6f)) : null);
-                        if (hand) rules.Add(y + size * 0.16f);
-                        y += pitch;
+                        Place(glyphs, font, line, size, left + (hand ? Jitter(6f) : 0f), Line(), false, 0f, hand ? (Func<float>)(() => Jitter(2f)) : null);
+                        n++;
                     }
                 }
-                float bottom = y - pitch + size * 0.3f;
-                if (bottom < H - (hand ? 70f : 170f)) break;
+                if (n <= Rules) break;
             }
             report?.AppendLine($"note {name}: font size {size}, {glyphs.Count} glyphs");
 
@@ -158,6 +185,7 @@ namespace CheckoutDay6.Editor
             }
             foreach (var kv in wanted) kv.Key.Item1.RequestCharactersInTexture(kv.Value.ToString(), kv.Key.Item2, FontStyle.Normal);
             foreach (var kv in wanted) kv.Key.Item1.RequestCharactersInTexture(kv.Value.ToString(), kv.Key.Item2, FontStyle.Normal);
+            var fonts = new HashSet<Font> { font, heading };
 
             // Coverage masks: red channel = dark ink, green channel = red ink.
             Color32[] Raster(Func<Glyph, bool> wantGlyph)
@@ -168,7 +196,7 @@ namespace CheckoutDay6.Editor
                 GL.Clear(true, true, Color.black);
                 GL.PushMatrix();
                 GL.LoadPixelMatrix(0f, W, H, 0f);
-                foreach (Font f in new[] { font, heading })
+                foreach (Font f in fonts)
                 {
                     f.material.SetPass(0);
                     GL.Begin(GL.QUADS);
@@ -215,100 +243,114 @@ namespace CheckoutDay6.Editor
             report?.AppendLine($"note {name}: read-back row zero is the top of the page = {textureRowZeroIsTop} ({firstHalf} vs {secondHalf})");
             Color32[] m = Raster(g => true);
 
-            Color paper = hand ? new Color(0.7f, 0.66f, 0.53f) : new Color(0.74f, 0.72f, 0.65f);
-            Color ink = hand ? new Color(0.03f, 0.035f, 0.11f) : new Color(0.03f, 0.028f, 0.026f);
-            Color red = new Color(0.66f, 0.07f, 0.06f);
-            Color ruleColor = new Color(0.45f, 0.55f, 0.72f);
+            Color ink = hand ? new Color(0.07f, 0.075f, 0.18f) : new Color(0.06f, 0.055f, 0.05f);
+            Color red = new Color(0.56f, 0.09f, 0.07f);
+            // Lamplight is warm and the sheet is pale: a little off the top keeps it from burning out.
+            const float tone = 0.9f;
 
-            // Stamp: a ring with a star, pressed unevenly, over the office's name.
-            const float sealR = 128f;
+            // The office's seal, struck a little crooked over its name.
+            int sealW = 0, sealH = 0;
+            Color32[] sealArt = hand ? null : ReadPng(SealArt, out sealW, out sealH);
+            const float sealScale = 1.5f;
+            float sealCos = Mathf.Cos(-7f * Mathf.Deg2Rad), sealSin = Mathf.Sin(-7f * Mathf.Deg2Rad);
 
-            var outPx = new Color32[W * H];
+            var facePx = new Color32[W * H];
+            var backPx = new Color32[W * H];
             for (int py = 0; py < H; py++)          // py counts from the top of the page
             {
                 int srcRow = textureRowZeroIsTop ? py : H - 1 - py;
                 int dstRow = H - 1 - py;            // textures are stored bottom row first
                 for (int px = 0; px < W; px++)
                 {
+                    Color32 p = paper[py * W + px];
+                    // Outside the torn edge the file may hold anything; give it the sheet's
+                    // own colour so nothing odd bleeds in along the cut.
+                    Color sheet = p.a > 24 ? new Color(p.r / 255f, p.g / 255f, p.b / 255f) * tone : new Color(0.8f, 0.71f, 0.58f);
+                    sheet.a = p.a / 255f;
+                    backPx[dstRow * W + px] = sheet;
+
                     Color32 c = m[srcRow * W + px];
                     float dark = c.r / 255f, redInk = c.g / 255f;
+                    Color col = sheet;
+                    // Ink sinks in unevenly, and a pen presses harder in some words than others.
+                    float bite = 0.84f + 0.16f * Mathf.PerlinNoise(px * 0.21f, py * 0.21f);
+                    if (hand) bite *= 0.82f + 0.18f * Mathf.PerlinNoise(px * 0.011f + 4f, py * 0.03f + 9f);
+                    col = Color.Lerp(col, ink, Mathf.Clamp01(dark * 1.9f) * bite);
+                    col = Color.Lerp(col, red, Mathf.Clamp01(redInk) * 0.8f * bite);
 
-                    // Paper: blotchy, darker toward the edges, creased where it was folded.
-                    float n = Mathf.PerlinNoise(px * 0.006f + 3.1f, py * 0.006f + 7.7f) * 0.6f + Mathf.PerlinNoise(px * 0.035f, py * 0.035f) * 0.3f + Mathf.PerlinNoise(px * 0.4f, py * 0.4f) * 0.1f;
-                    float shade = 0.9f + n * 0.14f;
-                    float ex = Mathf.Min(px, W - 1 - px) / 90f, ey = Mathf.Min(py, H - 1 - py) / 90f;
-                    shade *= 0.9f + 0.1f * Mathf.Clamp01(Mathf.Min(ex, ey));
-                    foreach (float fold in new[] { H / 3f, H * 2f / 3f })
+                    if (sealArt != null)
                     {
-                        float d = py - fold;
-                        if (Mathf.Abs(d) < 5f) shade *= d < 0f ? 1f - 0.07f * (1f - Mathf.Abs(d) / 5f) : 1f + 0.035f * (1f - d / 5f);
+                        float dx = (px - seal.x) / sealScale, dy = (py - seal.y) / sealScale;
+                        float u = dx * sealCos - dy * sealSin + sealW * 0.5f, v = dx * sealSin + dy * sealCos + sealH * 0.5f;
+                        if (u >= 0f && v >= 0f && u < sealW - 1 && v < sealH - 1)
+                        {
+                            int ux = (int)u, vy = (int)v;
+                            float fu = u - ux, fv = v - vy;
+                            Color s00 = sealArt[vy * sealW + ux], s10 = sealArt[vy * sealW + ux + 1], s01 = sealArt[(vy + 1) * sealW + ux], s11 = sealArt[(vy + 1) * sealW + ux + 1];
+                            float a = Mathf.Lerp(Mathf.Lerp(s00.a, s10.a, fu), Mathf.Lerp(s01.a, s11.a, fu), fv);
+                            float press = 0.62f + 0.38f * Mathf.PerlinNoise(px * 0.05f + 11f, py * 0.05f + 5f);
+                            col = Color.Lerp(col, red, a * 0.82f * press);
+                        }
                     }
-                    Color col = paper * shade;
-
-                    if (hand)
-                    {
-                        foreach (float ry in rules)
-                            if (Mathf.Abs(py - ry) < 1.1f) col = Color.Lerp(col, ruleColor, 0.38f);
-                        // Margin line down the left, the way exercise books have.
-                        if (Mathf.Abs(px - 70f) < 1.2f) col = Color.Lerp(col, new Color(0.75f, 0.4f, 0.4f), 0.4f);
-                    }
-                    else
-                    {
-                        foreach (var bar in redBars)
-                            if (bar.Contains(new Vector2(px, py))) redInk = Mathf.Max(redInk, 0.9f);
-                        float sd = Vector2.Distance(new Vector2(px, py), seal);
-                        float press = 0.55f + 0.45f * Mathf.PerlinNoise(px * 0.05f + 11f, py * 0.05f + 5f);
-                        if (Mathf.Abs(sd - sealR) < 5f) redInk = Mathf.Max(redInk, 0.8f * press);
-                        if (sd < sealR * 0.42f && InStar(new Vector2(px, py) - seal, sealR * 0.4f)) redInk = Mathf.Max(redInk, 0.8f * press);
-                    }
-
-                    // Ink sinks in unevenly.
-                    float bite = 0.86f + 0.14f * Mathf.PerlinNoise(px * 0.21f, py * 0.21f);
-                    col = Color.Lerp(col, ink, Mathf.Clamp01(dark * 2.1f) * bite);
-                    col = Color.Lerp(col, red, Mathf.Clamp01(redInk) * 0.86f);
-                    col.a = 1f;
-                    outPx[dstRow * W + px] = col;
+                    col.a = sheet.a;
+                    facePx[dstRow * W + px] = col;
                 }
             }
 
-            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
-            tex.SetPixels32(outPx);
-            tex.Apply();
-            string path = $"{NoteDir}/{name}.png";
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            UnityEngine.Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
-            imp.textureType = TextureImporterType.Default;
-            imp.sRGBTexture = true;
-            imp.mipmapEnabled = true;
-            imp.anisoLevel = 8;
-            imp.wrapMode = TextureWrapMode.Clamp;
-            imp.maxTextureSize = 2048;
-            imp.textureCompression = TextureImporterCompression.CompressedHQ;
-            imp.SaveAndReimport();
+            Texture2D Save(string file, Color32[] px)
+            {
+                var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+                tex.SetPixels32(px);
+                tex.Apply();
+                string path = $"{NoteDir}/{file}.png";
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+                imp.textureType = TextureImporterType.Default;
+                imp.sRGBTexture = true;
+                imp.alphaIsTransparency = true;
+                imp.npotScale = TextureImporterNPOTScale.None;
+                imp.mipmapEnabled = true;
+                imp.mipMapsPreserveCoverage = true;
+                imp.alphaTestReferenceValue = 0.5f;
+                imp.anisoLevel = 8;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.maxTextureSize = 2048;
+                imp.textureCompression = TextureImporterCompression.CompressedHQ;
+                imp.SaveAndReimport();
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+
+            Material Cutout(string matName, Texture2D map)
+            {
+                Material mat = LitMaterial(matName, map, Color.white, 0.08f);
+                mat.SetFloat("_AlphaClip", 1f);
+                mat.SetFloat("_Cutoff", 0.5f);
+                mat.EnableKeyword("_ALPHATEST_ON");
+                mat.SetOverrideTag("RenderType", "TransparentCutout");
+                mat.renderQueue = (int)RenderQueue.AlphaTest;
+                EditorUtility.SetDirty(mat);
+                return mat;
+            }
+
+            back = Cutout("Note_" + name + "_back", Save(name + "_back", backPx));
 
             // The page can light itself: PlayerActions turns this up while it is held to be
             // read, so the words do not depend on what lamp happens to be near.
-            var baked = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            Material mat = LitMaterial("Note_" + name, baked, Color.white, 0.08f);
-            mat.EnableKeyword("_EMISSION");
-            mat.SetTexture("_EmissionMap", baked);
-            mat.SetColor("_EmissionColor", new Color(0.002f, 0.002f, 0.002f));
-            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            EditorUtility.SetDirty(mat);
-            return mat;
-        }
-
-        /// <summary>Five-pointed star, one point up. The edge from a tip to the next notch is a straight line.</summary>
-        private static bool InStar(Vector2 p, float r)
-        {
-            float a = Mathf.Atan2(p.x, -p.y);
-            float half = Mathf.PI / 5f;
-            float local = Mathf.Abs(Mathf.Repeat(a + half, half * 2f) - half);
-            float inner = r * 0.382f;
-            float edge = r * inner * Mathf.Sin(half) / (r * Mathf.Sin(local) + inner * Mathf.Sin(half - local));
-            return p.magnitude < edge;
+            var baked = Save(name, facePx);
+            Material face = Cutout("Note_" + name, baked);
+            // Lying under a desk lamp a white sheet burns out to a blank; old paper is not white.
+            face.SetColor("_BaseColor", new Color(NoteRest, NoteRest, NoteRest, 1f));
+            face.EnableKeyword("_EMISSION");
+            face.SetTexture("_EmissionMap", baked);
+            face.SetColor("_EmissionColor", new Color(0.002f, 0.002f, 0.002f));
+            // The flag is what makes URP keep _EMISSION on the saved material. Without it the
+            // keyword is only switched on at run time, the build has no "cut-out and glowing"
+            // variant to give, and the torn edge comes back as a straight one.
+            face.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            EditorUtility.SetDirty(face);
+            return face;
         }
 
         private static float Advance(Font font, char ch, int size)

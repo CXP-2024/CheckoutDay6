@@ -187,7 +187,7 @@ namespace CheckoutDay6
         private void HandleLook()
         {
             if (Cursor.lockState != CursorLockMode.Locked) return;
-            Vector2 delta = GameInput.GetLookDelta() * MouseSensitivity;
+            Vector2 delta = GameInput.GetLookDelta() * (MouseSensitivity * GameSettings.LookScale);
 
             if (IsHiding)
             {

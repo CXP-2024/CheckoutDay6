@@ -32,6 +32,8 @@ namespace CheckoutDay6
         public string SealedSpeaker = "";
         [TextArea(2, 4)] public string SealedMessage = "";
         public NoiseReactiveDoor Thumper;
+        /// <summary>Stage dressing holds the leaf where it put it (the title screen's door ajar).</summary>
+        [System.NonSerialized] public bool Frozen;
 
         [Header("Noise (metres)")]
         public float OpenNoise = 7f;
@@ -73,6 +75,7 @@ namespace CheckoutDay6
 
         private void Update()
         {
+            if (Frozen) return;
             float dt = Time.deltaTime;
 
             // The handle goes down first and comes back up once the leaf is on its way.

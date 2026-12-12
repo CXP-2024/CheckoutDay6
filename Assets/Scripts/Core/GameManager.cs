@@ -45,6 +45,10 @@ namespace CheckoutDay6
 
         // ---- modal state ----
         public bool IsPaused { get; private set; }
+        /// <summary>The title screen is up and the night has not started. Only the first load of a run shows it.</summary>
+        public bool AtTitle { get; private set; }
+        /// <summary>The pause page has a second page open (settings): Esc closes that, not the pause.</summary>
+        [System.NonSerialized] public bool PauseSubpage;
         public bool IsReadingNote { get; private set; }
         public bool IsEnded { get; private set; }
         public bool IsDead => Player != null && Player.IsDead;
@@ -60,7 +64,7 @@ namespace CheckoutDay6
         public bool NoteWillBeKept => _openNote != null && _openNote.TakenAfterRead && !IsConsumed(_openNote.PersistId);
 
         /// <summary>Player input (move, look, interact) is ignored while this is true.</summary>
-        public bool InputBlocked => IsPaused || IsReadingNote || IsEnded || IsDead || _sinceStart < 1.2f;
+        public bool InputBlocked => AtTitle || IsPaused || IsReadingNote || IsEnded || IsDead || _sinceStart < 1.2f;
 
         public bool IsNight => true;
 
@@ -94,6 +98,7 @@ namespace CheckoutDay6
 
         // ---- checkpoint: survives the scene reload done on retry ----
         private static bool s_hasCheckpoint;
+        private static bool s_titleSeen;
         private static NightStage s_stage;
         private static bool s_key, s_notice;
         private static int s_medkits;
@@ -102,7 +107,9 @@ namespace CheckoutDay6
         private void Awake()
         {
             Instance = this;
-            Time.timeScale = 1f;
+            GameSettings.Load();
+            AtTitle = !s_titleSeen;
+            Time.timeScale = AtTitle ? 0f : 1f;
             Application.runInBackground = true;
 
             if (s_hasCheckpoint)
@@ -119,8 +126,25 @@ namespace CheckoutDay6
             if (Player == null) Player = FindFirstObjectByType<FirstPersonController>();
             if (s_hasCheckpoint && Player != null) Player.Medkits = s_medkits;
 
-            SetCursorLocked(true);
             GameAudio.Instance?.SetNightAmbience(true);
+            SetCursorLocked(!AtTitle);
+            if (!AtTitle) OpenNight();
+        }
+
+        /// <summary>Leaves the title screen and starts the night.</summary>
+        public void BeginNight()
+        {
+            if (!AtTitle) return;
+            AtTitle = false;
+            s_titleSeen = true;
+            _sinceStart = 0f;
+            Time.timeScale = 1f;
+            SetCursorLocked(true);
+            OpenNight();
+        }
+
+        private void OpenNight()
+        {
             ObjectiveChangedAt = Time.unscaledTime + IntroDuration;
 
             if (!s_hasCheckpoint)
@@ -145,6 +169,8 @@ namespace CheckoutDay6
 
         private void Update()
         {
+            // The title screen runs itself (GameHUD); nothing in the night moves until it is left.
+            if (AtTitle) return;
             _sinceStart += Time.unscaledDeltaTime;
             UpdateLines();
 
@@ -159,12 +185,15 @@ namespace CheckoutDay6
             if (IsDead)
             {
                 if (DeathAge > 1.6f && GameInput.GetRestartPressed()) RestartNight(false);
+                else if (DeathAge > 3.4f && GameInput.GetPausePressed()) ReturnToTitle();
                 return;
             }
 
-            if (GameInput.GetPausePressed() && !IsReadingNote) SetPaused(!IsPaused);
+            if (GameInput.GetPausePressed() && !IsReadingNote && !(IsPaused && PauseSubpage)) SetPaused(!IsPaused);
             if (IsPaused)
             {
+                // On the settings page A and D turn things; nothing there restarts or quits.
+                if (PauseSubpage) return;
                 if (GameInput.GetRestartPressed()) RestartNight(false);
                 else if (GameInput.GetQuitPressed()) QuitGame();
                 return;
@@ -388,6 +417,14 @@ namespace CheckoutDay6
         public void RestartNight(bool fromScratch)
         {
             if (fromScratch) ClearCheckpoint();
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        /// <summary>Back to the title screen; the checkpoint is kept, so the night can be picked up again.</summary>
+        public void ReturnToTitle()
+        {
+            s_titleSeen = false;
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }

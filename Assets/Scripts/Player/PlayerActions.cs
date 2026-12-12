@@ -45,7 +45,18 @@ namespace CheckoutDay6
         private HidingSpot _autoClose;
         private float _autoCloseAt;
 
-        private const bool L = true, R = false;
+        // Which hand does things (true = the left one) and which is the other. The player is
+        // right-handed: the right hand reaches, takes and holds, the left carries the torch.
+        private const bool H = false, O = true;
+
+        // The hand frames in HandFrames are written for a left hand; these are the same
+        // things for whichever hand is working, mirrored left to right when it is the right.
+        private static Vector3 Side(Vector3 v) => H ? v : new Vector3(-v.x, v.y, v.z);
+        private static Quaternion Side(Quaternion q) => H ? q : new Quaternion(q.x, -q.y, -q.z, q.w);
+        private static readonly Quaternion HandOnPaper = Side(HandFrames.HandOnPaper);
+        private static readonly Quaternion PaperInHand = Quaternion.Inverse(HandOnPaper);
+        private static readonly Quaternion SlideUnder = Side(HandFrames.SlideUnder);
+        private static Vector3 PaperGrip(Vector2 size) => Side(HandFrames.PaperGrip(size));
 
         private void Awake()
         {
@@ -59,7 +70,7 @@ namespace CheckoutDay6
         private void ApplyGlow(float k)
         {
             if (_glowMat == null) return;
-            float lit = Mathf.Lerp(1f, 0.16f, k), own = Mathf.Lerp(0.002f, 0.62f, k);
+            float lit = Mathf.Lerp(NoteInteractable.RestTone, 0.16f, k), own = Mathf.Lerp(0.002f, 0.62f, k);
             _glowMat.SetColor(BaseColorId, new Color(lit, lit, lit, 1f));
             _glowMat.SetColor(EmissionColorId, new Color(own, own * 0.97f, own * 0.9f, 1f));
         }
@@ -144,7 +155,7 @@ namespace CheckoutDay6
                 _p.ScriptCamOffset = Vector3.zero;
                 _p.ScriptCamEuler = Vector3.zero;
             }
-            if (_arms != null) { _arms.Release(L, 0.2f); _arms.Release(R, 0.2f); }
+            if (_arms != null) { _arms.Release(H, 0.2f); _arms.Release(O, 0.2f); }
             if (GameAudio.Instance != null) GameAudio.Instance.Muffle = 0f;
         }
 
@@ -207,8 +218,8 @@ namespace CheckoutDay6
         private float LeanNeeded(Vector3 point, HandTool tool)
         {
             if (_arms == null) return 0f;
-            Vector3 shoulder = _arms.Shoulder(L) - transform.TransformVector(_p.ScriptCamOffset);
-            float reach = _arms.ToolReach(L, tool) * 0.94f;
+            Vector3 shoulder = _arms.Shoulder(H) - transform.TransformVector(_p.ScriptCamOffset);
+            float reach = _arms.ToolReach(H, tool) * 0.94f;
             // Never lean so far that the eyes end up past the thing being reached for.
             Vector3 flat = point - transform.position;
             flat.y = 0f;
@@ -251,7 +262,7 @@ namespace CheckoutDay6
         // ------------------------------------------------------------------ paper
 
         /// <summary>Elbow low and a little out while a sheet is held up, so the forearm comes up from the bottom corner.</summary>
-        private static readonly Vector3 ReadPole = new Vector3(-0.45f, -0.85f, -0.3f);
+        private static readonly Vector3 ReadPole = Side(new Vector3(-0.45f, -0.85f, -0.3f));
 
         public void ReadNote(NoteInteractable note)
         {
@@ -278,25 +289,25 @@ namespace CheckoutDay6
             Transform sheet = note.transform;
             // Taken by the corner it will be held by, the way it will be held: fingers under
             // the sheet, thumb on top. Nothing has to change sides on the way up.
-            Vector3 grip = HandFrames.PaperGrip(note.Size);
+            Vector3 grip = PaperGrip(note.Size);
             Vector3 grab = sheet.TransformPoint(grip);
 
             yield return Approach(grab, HandTool.Paper, 0.3f);
 
             // The open hand comes in low beside the corner, slides its fingers under it, and
             // the thumb closes down on top.
-            Quaternion under = sheet.rotation * HandFrames.HandOnPaper * HandFrames.SlideUnder;
+            Quaternion under = sheet.rotation * HandOnPaper * SlideUnder;
             Vector3 out0 = under * Vector3.back * 0.07f + sheet.up * 0.02f;
-            _arms.ReachWorld(L, _home, grab + out0, under, HandTool.Paper, HandPose.Reach, 0.32f, 0.04f);
-            _arms.Style(L, ReachStyle.Table);
+            _arms.ReachWorld(H, _home, grab + out0, under, HandTool.Paper, HandPose.Reach, 0.32f, 0.04f);
+            _arms.Style(H, ReachStyle.Table);
             yield return new WaitForSeconds(0.3f);
-            _arms.ReachWorld(L, _home, grab, under, HandTool.Paper, HandPose.Reach, 0.14f, 0f);
+            _arms.ReachWorld(H, _home, grab, under, HandTool.Paper, HandPose.Reach, 0.14f, 0f);
             yield return new WaitForSeconds(0.12f);
-            _arms.SetPose(L, HandPose.Paper);
+            _arms.SetPose(H, HandPose.Paper);
             GameAudio.Instance?.PlayPaper();
             // The sheet is the hand's from the moment the thumb lands, held exactly as it lies.
-            Quaternion asItLies = Quaternion.Inverse(HandFrames.HandOnPaper * HandFrames.SlideUnder);
-            _arms.Hold(L, sheet, _arms.ToolLocal(L, HandTool.Paper) - asItLies * grip, asItLies, 0.08f, 0f);
+            Quaternion asItLies = Quaternion.Inverse(HandOnPaper * SlideUnder);
+            _arms.Hold(H, sheet, _arms.ToolLocal(H, HandTool.Paper) - asItLies * grip, asItLies, 0.08f, 0f);
             yield return new WaitForSeconds(0.14f);
 
             // Up to the face: text toward the eyes, top edge leaning away.
@@ -305,19 +316,19 @@ namespace CheckoutDay6
             // The hand turns palm-up as it rises; the sheet ends up between the thumb, in
             // front, and the fingers, flat behind it.
             Quaternion paperCam = HandFrames.PaperCam;
-            Vector3 centreCam = HandFrames.PaperCentreCam(note.Size);
-            Vector3 q = HandFrames.PaperGrip(note.Size);
-            Quaternion handCam = paperCam * HandFrames.HandOnPaper;
+            Vector3 centreCam = Side(HandFrames.PaperCentreCam(note.Size));
+            Vector3 q = PaperGrip(note.Size);
+            Quaternion handCam = paperCam * HandOnPaper;
             // First the corner comes up off the surface: the hand levels out under the sheet
             // as it lifts, and the sheet settles onto the fingers over exactly that move, so
             // the two never cross.
-            _arms.Regrip(L, _arms.ToolLocal(L, HandTool.Paper) - HandFrames.PaperInHand * q, HandFrames.PaperInHand, 0.18f);
-            _arms.ReachWorld(L, _home, grab + _home.up * 0.04f, _home.rotation * HandFrames.HandOnPaper, HandTool.Paper, HandPose.Paper, 0.18f, 0f);
+            _arms.Regrip(H, _arms.ToolLocal(H, HandTool.Paper) - PaperInHand * q, PaperInHand, 0.18f);
+            _arms.ReachWorld(H, _home, grab + _home.up * 0.04f, _home.rotation * HandOnPaper, HandTool.Paper, HandPose.Paper, 0.18f, 0f);
             yield return new WaitForSeconds(0.17f);
             // It comes up a touch too far and too upright, then settles back into the hand:
             // an arm does not stop dead.
             Quaternion past = paperCam * Quaternion.AngleAxis(-6f, Vector3.right);
-            _arms.Reach(L, null, centreCam + paperCam * q + new Vector3(0f, 0.014f, -0.006f), past * HandFrames.HandOnPaper, HandTool.Paper, HandPose.Paper, 0.52f, 0.04f, ReadPole);
+            _arms.Reach(H, null, centreCam + paperCam * q + new Vector3(0f, 0.014f, -0.006f), past * HandOnPaper, HandTool.Paper, HandPose.Paper, 0.52f, 0.04f, ReadPole);
             float pitch0 = _p.Pitch, lean0 = _lean;
             yield return Over(0.5f, k =>
             {
@@ -325,7 +336,7 @@ namespace CheckoutDay6
                 _p.Pitch = Mathf.Lerp(pitch0, Mathf.Clamp(pitch0, -6f, 12f), s);
                 SetLean(Mathf.Lerp(lean0, 0f, s));
             });
-            _arms.Reach(L, null, centreCam + paperCam * q, handCam, HandTool.Paper, HandPose.Paper, 0.3f, 0f, ReadPole);
+            _arms.Reach(H, null, centreCam + paperCam * q, handCam, HandTool.Paper, HandPose.Paper, 0.3f, 0f, ReadPole);
             yield return new WaitForSeconds(0.24f);
             NoteReady = true;
         }
@@ -345,14 +356,14 @@ namespace CheckoutDay6
         {
             // The hand keeps its hold and carries the sheet back to just above where it lay;
             // the sheet slides off the fingers onto the surface.
-            Vector3 q = _home.TransformPoint(HandFrames.PaperGrip(note.Size));
+            Vector3 q = _home.TransformPoint(PaperGrip(note.Size));
             GameAudio.Instance?.PlayPaper();
             float yaw0 = transform.eulerAngles.y, pitch0 = _p.Pitch;
             float lean = LeanNeeded(q, HandTool.Paper);
             // Down the way it came up: level, a few centimetres above its place; then the
             // fingers tip down and away under the corner as the sheet settles flat.
-            Quaternion under = _home.rotation * HandFrames.HandOnPaper * HandFrames.SlideUnder;
-            _arms.ReachWorld(L, _home, q + _home.up * 0.04f, _home.rotation * HandFrames.HandOnPaper, HandTool.Paper, HandPose.Paper, 0.44f, 0.03f);
+            Quaternion under = _home.rotation * HandOnPaper * SlideUnder;
+            _arms.ReachWorld(H, _home, q + _home.up * 0.04f, _home.rotation * HandOnPaper, HandTool.Paper, HandPose.Paper, 0.44f, 0.03f);
             _wantRead = false;
             yield return Over(0.44f, k =>
             {
@@ -360,20 +371,20 @@ namespace CheckoutDay6
                 SetLean(lean * s);
                 AimAt(_home.position, yaw0, pitch0, s);
             });
-            Vector3 gripOnSheet = HandFrames.PaperGrip(note.Size);
-            Quaternion asItLies = Quaternion.Inverse(HandFrames.HandOnPaper * HandFrames.SlideUnder);
-            _arms.ReachWorld(L, _home, q, under, HandTool.Paper, HandPose.Paper, 0.18f, 0f);
-            _arms.Regrip(L, _arms.ToolLocal(L, HandTool.Paper) - asItLies * gripOnSheet, asItLies, 0.18f);
+            Vector3 gripOnSheet = PaperGrip(note.Size);
+            Quaternion asItLies = Quaternion.Inverse(HandOnPaper * SlideUnder);
+            _arms.ReachWorld(H, _home, q, under, HandTool.Paper, HandPose.Paper, 0.18f, 0f);
+            _arms.Regrip(H, _arms.ToolLocal(H, HandTool.Paper) - asItLies * gripOnSheet, asItLies, 0.18f);
             yield return new WaitForSeconds(0.18f);
-            _arms.PutDown(L, _home.position, _home.rotation, 0.04f, 0f);
+            _arms.PutDown(H, _home.position, _home.rotation, 0.04f, 0f);
             yield return new WaitForSeconds(0.05f);
             HoldingPaper = false;
             // The thumb lets go and the fingers slide back out from under the corner.
-            _arms.SetPose(L, HandPose.Open);
+            _arms.SetPose(H, HandPose.Open);
             yield return new WaitForSeconds(0.08f);
-            _arms.ReachWorld(L, _home, q + under * Vector3.back * 0.07f + _home.up * 0.02f, under, HandTool.Paper, HandPose.Open, 0.16f, 0f);
+            _arms.ReachWorld(H, _home, q + under * Vector3.back * 0.07f + _home.up * 0.02f, under, HandTool.Paper, HandPose.Open, 0.16f, 0f);
             yield return new WaitForSeconds(0.14f);
-            _arms.Release(L, 0.34f);
+            _arms.Release(H, 0.34f);
             DropNote(true);
             float lean1 = _lean;
             yield return Over(0.3f, k => SetLean(lean1 * (1f - Smooth(k))));
@@ -388,11 +399,11 @@ namespace CheckoutDay6
             Vector3 scale = sheet.localScale;
             yield return Over(0.22f, k => sheet.localScale = new Vector3(scale.x, scale.y, scale.z * Mathf.Lerp(1f, 0.5f, Smooth(k))));
             _wantRead = false;
-            Quaternion rot = Frame(new Vector3(0.5f, -0.6f, -0.2f), new Vector3(-0.3f, 0.2f, 1f));
-            _arms.Reach(L, null, new Vector3(-0.06f, -0.42f, 0.14f), rot, HandTool.Paper, HandPose.Paper, 0.36f);
+            Quaternion rot = Frame(Side(new Vector3(0.5f, -0.6f, -0.2f)), Side(new Vector3(-0.3f, 0.2f, 1f)));
+            _arms.Reach(H, null, Side(new Vector3(-0.06f, -0.42f, 0.14f)), rot, HandTool.Paper, HandPose.Paper, 0.36f);
             yield return new WaitForSeconds(0.36f);
             HoldingPaper = false;
-            _arms.Release(L, 0.3f);
+            _arms.Release(H, 0.3f);
             DropNote(true);
             _p.Frozen = false;
         }
@@ -420,8 +431,8 @@ namespace CheckoutDay6
             _wantRead = false;
             if (_arms != null)
             {
-                if (_arms.HeldItem(L) == note.transform) _arms.Drop(L);
-                _arms.Release(L, 0.25f);
+                if (_arms.HeldItem(H) == note.transform) _arms.Drop(H);
+                _arms.Release(H, 0.25f);
             }
             note.transform.SetPositionAndRotation(_home.position, _home.rotation);
             note.transform.localScale = _noteScale;
@@ -450,7 +461,7 @@ namespace CheckoutDay6
             }
             Play(TakeItem(item), () =>
             {
-                if (_arms.HeldItem(L) == item.Carried) _arms.Drop(L);
+                if (_arms.HeldItem(H) == item.Carried) _arms.Drop(H);
                 item.Vanish();
             });
         }
@@ -462,22 +473,22 @@ namespace CheckoutDay6
             yield return Approach(point, HandTool.Palm, 0.28f);
 
             // Hand down onto it from above, fingers open.
-            Vector3 flat = Vector3.ProjectOnPlane(point - _arms.Shoulder(L), Vector3.up).normalized;
+            Vector3 flat = Vector3.ProjectOnPlane(point - _arms.Shoulder(H), Vector3.up).normalized;
             // Path, pace and finger timing from a library clip of a hand taking something off
             // a table: it swings in from the side and closes as it lands.
-            _arms.ReachWorld(L, thing, point + Vector3.up * (item.GripSize + 0.012f), HandFrames.OverTable(flat), HandTool.Palm, HandPose.Knob, 0.36f, 0.05f);
-            _arms.Style(L, ReachStyle.Table);
+            _arms.ReachWorld(H, thing, point + Vector3.up * (item.GripSize + 0.012f), HandFrames.OverTable(flat), HandTool.Palm, HandPose.Knob, 0.36f, 0.05f);
+            _arms.Style(H, ReachStyle.Table);
             yield return new WaitForSeconds(0.36f);
             GameAudio.Instance?.PlayPickup(item.Item);
             yield return new WaitForSeconds(0.09f);
 
             // Turn it over in the palm for a look.
             _wantRead = true;
-            float side = _arms.ThumbSide(L);
-            Vector3 rest = _arms.ToolLocal(L, HandTool.Palm) + Vector3.down * 0.006f;
+            float side = _arms.ThumbSide(H);
+            Vector3 rest = _arms.ToolLocal(H, HandTool.Palm) + Vector3.down * 0.006f;
             Quaternion lie = Quaternion.LookRotation(new Vector3(side * 0.5f, 0f, 0.86f), Vector3.down);
-            _arms.Hold(L, thing, rest, lie, 0.3f, 0.02f);
-            _arms.Reach(L, null, HandFrames.PalmShowPos, HandFrames.PalmShow, HandTool.Palm, HandPose.Cup, 0.42f, 0.03f);
+            _arms.Hold(H, thing, rest, lie, 0.3f, 0.02f);
+            _arms.Reach(H, null, Side(HandFrames.PalmShowPos), Side(HandFrames.PalmShow), HandTool.Palm, HandPose.Cup, 0.42f, 0.03f);
             float pitch0 = _p.Pitch, lean0 = _lean;
             yield return Over(0.42f, k =>
             {
@@ -490,11 +501,11 @@ namespace CheckoutDay6
 
             // Into the pocket.
             _wantRead = false;
-            _arms.Reach(L, null, new Vector3(-0.2f, -0.5f, 0.1f), Frame(new Vector3(0.2f, -0.9f, 0.2f), new Vector3(-0.9f, 0f, 0.3f)), HandTool.Palm, HandPose.Knob, 0.34f);
+            _arms.Reach(H, null, Side(new Vector3(-0.2f, -0.5f, 0.1f)), Frame(Side(new Vector3(0.2f, -0.9f, 0.2f)), Side(new Vector3(-0.9f, 0f, 0.3f))), HandTool.Palm, HandPose.Knob, 0.34f);
             yield return new WaitForSeconds(0.34f);
-            _arms.Drop(L);
+            _arms.Drop(H);
             item.Vanish();
-            _arms.Release(L, 0.25f);
+            _arms.Release(H, 0.25f);
         }
 
         // ------------------------------------------------------------------ doors
@@ -514,16 +525,16 @@ namespace CheckoutDay6
         {
             Transform lever = door.LeverFacing(_cam.position);
             Vector3 grip = lever.position;
-            float far = Vector3.Distance(_arms.Shoulder(L), grip) - _arms.ToolReach(L, HandTool.Palm);
+            float far = Vector3.Distance(_arms.Shoulder(H), grip) - _arms.ToolReach(H, HandTool.Palm);
             if (far > 0.05f) _p.AssistToward(grip, 0.7f, 0.4f);
-            Vector3 flat = Vector3.ProjectOnPlane(grip - _arms.Shoulder(L), Vector3.up).normalized;
+            Vector3 flat = Vector3.ProjectOnPlane(grip - _arms.Shoulder(H), Vector3.up).normalized;
             // The reach itself comes from a library clip of a hand going for a door handle:
             // its path, its pace, and the fingers opening on the way and closing as they land.
             float reach = Mathf.Min(0.4f, seconds * 0.7f);
-            _arms.ReachWorld(L, lever, grip + Vector3.up * 0.025f, HandFrames.OnLever(flat), HandTool.Palm, HandPose.Lever, reach, 0.02f);
-            _arms.Style(L, ReachStyle.Door);
+            _arms.ReachWorld(H, lever, grip + Vector3.up * 0.025f, HandFrames.OnLever(flat), HandTool.Palm, HandPose.Lever, reach, 0.02f);
+            _arms.Style(H, ReachStyle.Door);
             yield return new WaitForSeconds(Mathf.Max(seconds, reach + 0.12f));
-            _arms.Release(L, 0.38f);
+            _arms.Release(H, 0.38f);
             _gesture = null;
         }
 
@@ -550,7 +561,7 @@ namespace CheckoutDay6
 
         private void GripLeaves(HidingSpot spot, bool inside, float time)
         {
-            foreach (bool left in new[] { L, R })
+            foreach (bool left in new[] { H, O })
             {
                 Transform g = spot.Grip(inside, left);
                 // Thumbs up, fingers hooked round the edge.
@@ -596,8 +607,8 @@ namespace CheckoutDay6
             HideNoise(spot, 1f);
             yield return new WaitForSeconds(0.36f);
             seen |= InspectorAI.AnyoneSeesPlayer;
-            _arms.Release(L, 0.25f);
-            _arms.Release(R, 0.25f);
+            _arms.Release(H, 0.25f);
+            _arms.Release(O, 0.25f);
 
             // In, turning round to face the room.
             GameAudio.Instance?.PlayFootstep(transform.position, false, false);
@@ -613,8 +624,8 @@ namespace CheckoutDay6
             yield return new WaitForSeconds(0.46f);
             seen |= InspectorAI.AnyoneSeesPlayer;
             _p.OnConcealed(seen);
-            _arms.Release(L, 0.3f);
-            _arms.Release(R, 0.3f);
+            _arms.Release(H, 0.3f);
+            _arms.Release(O, 0.3f);
             _p.EndScripted(false);
         }
 
@@ -633,8 +644,8 @@ namespace CheckoutDay6
             GameAudio.Instance?.PlayFurniture(spot.transform.position, false);
             HideNoise(spot, 0.85f);
             yield return new WaitForSeconds(0.24f);
-            _arms.Release(L, 0.3f);
-            _arms.Release(R, 0.3f);
+            _arms.Release(H, 0.3f);
+            _arms.Release(O, 0.3f);
             GameAudio.Instance?.PlayFootstep(transform.position, false, false);
             yield return MoveTo(spot.ExitPoint.position, hideYaw, 0f, _p.StandCamY, 0.48f, 0.03f);
             _p.EndScripted(true);
@@ -648,12 +659,12 @@ namespace CheckoutDay6
             _p.BeginScripted();
             float hideYaw = spot.HidePoint.eulerAngles.y;
             Vector3 front = spot.ExitPoint.position;
-            Transform outer = spot.Grip(false, L);
+            Transform outer = spot.Grip(false, H);
 
             // Up to the crate, eyes on the lid, one hand under its edge.
-            Vector3 toLid = (outer.position - _arms.Shoulder(L)).normalized;
-            _arms.ReachWorld(L, outer, outer.position, Frame(toLid + Vector3.down * 0.2f, Vector3.down + toLid * 0.3f), HandTool.Palm, HandPose.Hook, 0.34f, 0.03f);
-            _arms.Style(L, ReachStyle.Lid);
+            Vector3 toLid = (outer.position - _arms.Shoulder(H)).normalized;
+            _arms.ReachWorld(H, outer, outer.position, Frame(toLid + Vector3.down * 0.2f, Vector3.down + toLid * 0.3f), HandTool.Palm, HandPose.Hook, 0.34f, 0.03f);
+            _arms.Style(H, ReachStyle.Lid);
             yield return MoveTo(front, hideYaw + 180f, 34f, _p.StandCamY, 0.34f);
             seen |= InspectorAI.AnyoneSeesPlayer;
 
@@ -662,7 +673,7 @@ namespace CheckoutDay6
             HideNoise(spot, 1f);
             yield return new WaitForSeconds(0.42f);
             seen |= InspectorAI.AnyoneSeesPlayer;
-            _arms.Release(L, 0.3f);
+            _arms.Release(H, 0.3f);
 
             // One leg over, then the other, turning to face out as the knees fold.
             Vector3 from = transform.position, to = spot.HidePoint.position;
@@ -688,8 +699,8 @@ namespace CheckoutDay6
             GameAudio.Instance?.PlayHide(spot.transform.position);
 
             // Reach up and bring the lid down on top.
-            Transform inner = spot.Grip(true, R);
-            _arms.ReachWorld(R, inner, inner.position, Frame(transform.forward + Vector3.up * 0.5f, Vector3.down + transform.forward * 0.5f), HandTool.Palm, HandPose.Hook, 0.22f, 0.02f);
+            Transform inner = spot.Grip(true, O);
+            _arms.ReachWorld(O, inner, inner.position, Frame(transform.forward + Vector3.up * 0.5f, Vector3.down + transform.forward * 0.5f), HandTool.Palm, HandPose.Hook, 0.22f, 0.02f);
             yield return new WaitForSeconds(0.2f);
             spot.SetOpen(0f, true, 0.55f);
             GameAudio.Instance?.PlayFurniture(spot.transform.position, true, 0.4f);
@@ -703,7 +714,7 @@ namespace CheckoutDay6
             GameAudio.Instance?.PlayImpact(spot.transform.position, 0.35f, 0.8f);
             seen |= InspectorAI.AnyoneSeesPlayer;
             _p.OnConcealed(seen);
-            _arms.Release(R, 0.3f);
+            _arms.Release(O, 0.3f);
             _p.EndScripted(false);
         }
 
@@ -712,8 +723,8 @@ namespace CheckoutDay6
             _p.BeginScripted();
             float hideYaw = spot.HidePoint.eulerAngles.y;
             float yaw0 = transform.eulerAngles.y, pitch0 = _p.Pitch;
-            Transform inner = spot.Grip(true, L);
-            _arms.ReachWorld(L, inner, inner.position, Frame(transform.forward + Vector3.up * 0.4f, Vector3.down + transform.forward * 0.4f), HandTool.Palm, HandPose.Open, 0.18f, 0.02f);
+            Transform inner = spot.Grip(true, H);
+            _arms.ReachWorld(H, inner, inner.position, Frame(transform.forward + Vector3.up * 0.4f, Vector3.down + transform.forward * 0.4f), HandTool.Palm, HandPose.Open, 0.18f, 0.02f);
             yield return Over(0.18f, k =>
             {
                 _p.SetRoot(transform.position, Mathf.LerpAngle(yaw0, hideYaw, Smooth(k)));
@@ -731,7 +742,7 @@ namespace CheckoutDay6
                 _p.Pitch = Mathf.Lerp(-6f, 12f, Smooth(k));
                 if (GameAudio.Instance != null) GameAudio.Instance.Muffle = 0.45f * (1f - k);
             });
-            _arms.Release(L, 0.3f);
+            _arms.Release(H, 0.3f);
 
             GameAudio.Instance?.PlayFootstep(transform.position, false, false);
             yield return MoveTo(spot.ExitPoint.position, hideYaw, 0f, _p.StandCamY, 0.6f, 0.11f);

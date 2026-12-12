@@ -205,6 +205,11 @@ namespace CheckoutDay6
             [NonSerialized] public Vector3 WristCam, PoleCam;
             [NonSerialized] public Quaternion RotCam = Quaternion.identity;
             [NonSerialized] public float TwistDeg, ElbowDeg, WristDeg, WristDev, WristFlex;
+            // Which way the forearm ran as last solved; how far round the elbow has been swung
+            // to spare the wrist (degrees); and how hard the pose asked for was on the wrist
+            // before it was limited (1 = at the end of its range), now and at its worst.
+            [NonSerialized] public Vector3 ForeDir;
+            [NonSerialized] public float Swivel, WristLoad, WristLoadPeak;
             [NonSerialized] public Transform Clavicle;
             [NonSerialized] public Quaternion ClavicleBind;
 
@@ -243,7 +248,21 @@ namespace CheckoutDay6
         /// <summary>How far a shoulder comes forward on a reach at arm's length (metres).</summary>
         public float ShoulderGive = 0.07f;
 
-        [Header("Torch (right hand)")]
+        /// <summary>
+        /// How far a wrist bends, in degrees: toward the palm, backward, sideways toward the
+        /// little finger and sideways toward the thumb. Inside the ranges Unity's Humanoid
+        /// rig gives a hand (80 up and down, 40 in and out), with the sideways ones narrowed
+        /// to what a real wrist does. In between, the limit is the ellipse through them.
+        /// </summary>
+        public float WristFlexMax = 70f, WristExtendMax = 60f, WristUlnarMax = 30f, WristRadialMax = 18f;
+
+        [Header("Torch")]
+        /// <summary>
+        /// Which hand carries the torch. The left: the right hand is the one that reaches
+        /// for things. The carry values below are written for the right side of the view and
+        /// mirrored when it is the left hand's.
+        /// </summary>
+        public bool TorchLeft = true;
         /// <summary>Model root: origin at the grip, +Z along the beam.</summary>
         public Transform Torch;
         /// <summary>Where the torch's grip point is carried, in camera space, and where it points.</summary>
@@ -494,6 +513,13 @@ namespace CheckoutDay6
         public float WristDeg(bool left) => Get(left).WristDeg;
         /// <summary>Sideways wrist bend as last solved: positive toward the little finger (comfortable to about 25), negative toward the thumb (about 12).</summary>
         public float WristDev(bool left) => Get(left).WristDev;
+        /// <summary>
+        /// The hardest the wrist has been asked to bend since <see cref="ResetWristPeak"/>, as a
+        /// share of its range in that direction; above 1 the hand was turned back into range.
+        /// </summary>
+        public float WristLoadPeak(bool left) => Get(left).WristLoadPeak;
+        public float ElbowSwivel(bool left) => Get(left).Swivel;
+        public void ResetWristPeak() { Left.WristLoadPeak = 0f; Right.WristLoadPeak = 0f; }
         /// <summary>Forward wrist bend as last solved: positive toward the palm, negative backward.</summary>
         public float WristFlex(bool left) => Get(left).WristFlex;
 
@@ -661,19 +687,20 @@ namespace CheckoutDay6
                 return;
             }
 
-            if (!left && TorchUp && Torch != null)
+            if (left == TorchLeft && TorchUp && Torch != null)
             {
-                // Held low on the right, pointing where the player looks but a beat behind.
+                // Held low on its own side, pointing where the player looks but a beat behind.
+                float m = TorchLeft ? -1f : 1f;
                 float phase = Player != null ? Player.StridePhase * Mathf.PI * 2f : 0f;
                 float w = Player != null ? Player.BobWeight : 0f;
-                Vector3 pos = CarryPos + new Vector3(Mathf.Sin(phase * 0.5f) * 0.006f, -Mathf.Cos(phase) * 0.008f, 0f) * w;
+                Vector3 pos = new Vector3(CarryPos.x * m, CarryPos.y, CarryPos.z) + new Vector3(Mathf.Sin(phase * 0.5f) * 0.006f, -Mathf.Cos(phase) * 0.008f, 0f) * w;
                 float n1 = Mathf.PerlinNoise(_noise * 0.31f, 0.3f) - 0.5f, n2 = Mathf.PerlinNoise(0.7f, _noise * 0.27f) - 0.5f;
-                Quaternion aim = Quaternion.Euler(CarryAim.x + _sway.x + n1 * 1.2f, CarryAim.y + _sway.y + n2 * 1.2f, 0f);
+                Quaternion aim = Quaternion.Euler(CarryAim.x + _sway.x + n1 * 1.2f, CarryAim.y * m + _sway.y + n2 * 1.2f, 0f);
                 TorchCarry(a, pos, aim, out Vector3 wristCam, out Quaternion rotCam);
                 rotWorld = c.rotation * rotCam;
                 wristWorld = c.TransformPoint(wristCam);
                 pose = HandPose.Grip;
-                poleCam = CarryPole;
+                poleCam = new Vector3(CarryPole.x * m, CarryPole.y, CarryPole.z);
                 return;
             }
 
@@ -705,7 +732,7 @@ namespace CheckoutDay6
             if (TorchUp != _torchWasUp)
             {
                 _torchWasUp = TorchUp;
-                if (!Right.Overridden) StartBlend(Right, 0.32f, 0f);
+                if (!Get(TorchLeft).Overridden) StartBlend(Get(TorchLeft), 0.32f, 0f);
             }
 
             Pose(Left, true, dt);
@@ -715,11 +742,12 @@ namespace CheckoutDay6
 
         private void PlaceTorch()
         {
-            if (Torch == null || !Right.Ready) return;
+            Arm hand = Get(TorchLeft);
+            if (Torch == null || !hand.Ready) return;
             Transform c = Cam.transform;
-            TorchGrip(Right, out Quaternion grip, out Vector3 gripPos);
-            Quaternion rot = c.rotation * Right.RotCam;
-            Torch.SetPositionAndRotation(c.TransformPoint(Right.WristCam) + rot * gripPos, rot * grip);
+            TorchGrip(hand, out Quaternion grip, out Vector3 gripPos);
+            Quaternion rot = c.rotation * hand.RotCam;
+            Torch.SetPositionAndRotation(c.TransformPoint(hand.WristCam) + rot * gripPos, rot * grip);
         }
 
         private void Pose(Arm a, bool left, float dt)
@@ -751,7 +779,12 @@ namespace CheckoutDay6
             }
             Vector3 pole = Vector3.Slerp(a.FromPole.sqrMagnitude > 1e-6f ? a.FromPole : goalPole, goalPole, k);
 
-            Solve(a, ref wrist, rot, pole);
+            // Whatever the hand is holding or reaching with stays where it is while the wrist
+            // is brought back into range.
+            Vector3 pivot = Vector3.zero;
+            if (a.Overridden) pivot = ToolLocal(a, a.Tool);
+            else if (left == TorchLeft && TorchUp && Torch != null) TorchGrip(a, out _, out pivot);
+            SolveNatural(a, left, ref wrist, ref rot, pole, pivot, a.Overridden && !a.GoalHasPole, dt);
             a.WristCam = c.InverseTransformPoint(wrist);
             a.RotCam = Quaternion.Inverse(c.rotation) * rot;
             a.PoleCam = pole;
@@ -833,6 +866,7 @@ namespace CheckoutDay6
             Vector3 normal = Vector3.Cross(pole, dir).normalized;
 
             Vector3 u = (elbow - shoulder).normalized, f = (wrist - elbow).normalized;
+            a.ForeDir = f;
             a.Upper.rotation = Quaternion.LookRotation(u, normal) * Quaternion.Inverse(a.UpperBasis);
             a.Fore.rotation = Quaternion.LookRotation(f, normal) * Quaternion.Inverse(a.ForeBasis);
             a.ElbowDeg = Vector3.Angle(u, f);
@@ -850,6 +884,110 @@ namespace CheckoutDay6
             a.WristFlex = Mathf.Atan2(fl.y, fl.z) * Mathf.Rad2Deg;
             a.Fore.rotation = a.Fore.rotation * Quaternion.AngleAxis(twist * ForearmTwistShare, a.ForeAxisLocal);
             a.Hand.rotation = want;
+        }
+
+        /// <summary>
+        /// The wrist as a joint with a range. The bend between forearm and hand is read in
+        /// the hand's own frame (sideways and forward); past the last fifth of its range in
+        /// that direction it is eased to a stop, and the hand frame that results is handed
+        /// back. <paramref name="load"/> is how far through its range the pose asked for was.
+        /// </summary>
+        private Quaternion LimitWrist(Arm a, Quaternion handFrame, Vector3 foreDir, out float load)
+        {
+            Vector3 fl = Quaternion.Inverse(handFrame) * foreDir;
+            // x: toward the little finger (+) or the thumb (-). y: toward the palm (+) or backward (-).
+            float x = fl.x * a.ThumbSide, y = fl.y;
+            float off = Mathf.Sqrt(x * x + y * y);
+            load = 0f;
+            if (off < 1e-4f) return handFrame;
+            float swing = Mathf.Atan2(off, fl.z) * Mathf.Rad2Deg;
+            x /= off;
+            y /= off;
+            float lx = x >= 0f ? WristUlnarMax : WristRadialMax, ly = y >= 0f ? WristFlexMax : WristExtendMax;
+            float allowed = 1f / Mathf.Sqrt(x * x / (lx * lx) + y * y / (ly * ly));
+            load = swing / allowed;
+            const float knee = 0.8f;
+            if (load <= knee) return handFrame;
+            float eased = knee + (1f - knee) * (1f - Mathf.Exp(-(load - knee) / (1f - knee)));
+            float to = eased * allowed * Mathf.Deg2Rad;
+            var want = new Vector3(Mathf.Sin(to) * x * a.ThumbSide, Mathf.Sin(to) * y, Mathf.Cos(to));
+            return Quaternion.FromToRotation(handFrame * want, foreDir) * handFrame;
+        }
+
+        /// <summary>
+        /// Where on its circle the elbow should sit so the wrist has the least to do: the
+        /// swivel angle of analytic arm IK. Tried every few degrees either side of where the
+        /// pole puts it; going far from there costs a little, an elbow above the shoulder
+        /// or tucked in across the chest costs a lot. Degrees about the shoulder-wrist line.
+        /// </summary>
+        private float BestSwivel(Arm a, bool left, Vector3 wrist, Quaternion handFrame, Vector3 poleCam)
+        {
+            Transform c = Cam.transform;
+            Vector3 shoulder = a.Upper.position;
+            Vector3 to = wrist - shoulder;
+            if (to.sqrMagnitude < 1e-6f) return 0f;
+            float d = Mathf.Clamp(to.magnitude, Mathf.Abs(a.L1 - a.L2) + 0.04f, (a.L1 + a.L2) * 0.985f);
+            Vector3 dir = to.normalized;
+            float proj = (a.L1 * a.L1 + d * d - a.L2 * a.L2) / (2f * d);
+            float h = Mathf.Sqrt(Mathf.Max(0f, a.L1 * a.L1 - proj * proj));
+            // An arm that is all but straight has no elbow to place.
+            if (h < 0.03f) return 0f;
+            Vector3 pole0 = Vector3.ProjectOnPlane(c.TransformDirection(poleCam), dir);
+            if (pole0.sqrMagnitude < 1e-6f) return 0f;
+            pole0.Normalize();
+            Vector3 outward = c.right * (left ? -1f : 1f);
+            float sign = Vector3.Dot(Vector3.Cross(dir, pole0), outward) >= 0f ? 1f : -1f;
+            Vector3 end = shoulder + dir * d;
+            float best = 0f, bestCost = float.MaxValue;
+            for (float ang = -32f; ang <= 80.01f; ang += 8f)
+            {
+                Vector3 pole = Quaternion.AngleAxis(ang * sign, dir) * pole0;
+                Vector3 elbow = shoulder + dir * proj + pole * h;
+                LimitWrist(a, handFrame, (end - elbow).normalized, out float load);
+                float cost = load * load + 0.25f * (ang / 60f) * (ang / 60f);
+                float high = elbow.y - shoulder.y;
+                if (high > 0f) cost += high * high / (0.08f * 0.08f);
+                float across = -Vector3.Dot(elbow - shoulder, outward) - 0.04f;
+                if (across > 0f) cost += across * across / (0.06f * 0.06f);
+                if (cost < bestCost) { bestCost = cost; best = ang; }
+            }
+            return best * sign;
+        }
+
+        /// <summary>
+        /// <see cref="Solve"/>, then the two things a real arm does that a bare limb solver
+        /// does not: the elbow swings round to the side that is easiest on the wrist (only
+        /// when nobody said where the elbow should go), and a wrist that would still be bent
+        /// past its range is turned back into it about the point the hand is working with,
+        /// so that point stays put.
+        /// </summary>
+        private void SolveNatural(Arm a, bool left, ref Vector3 wrist, ref Quaternion rot, Vector3 poleCam, Vector3 pivotLocal, bool freeElbow, float dt)
+        {
+            Transform c = Cam.transform;
+            float want = freeElbow ? BestSwivel(a, left, wrist, rot, poleCam) : 0f;
+            a.Swivel = dt > 0f ? Mathf.Lerp(a.Swivel, want, 1f - Mathf.Exp(-dt * 9f)) : want;
+            if (Mathf.Abs(a.Swivel) > 0.05f)
+            {
+                Vector3 dir = wrist - a.Upper.position;
+                if (dir.sqrMagnitude > 1e-6f)
+                    poleCam = c.InverseTransformDirection(Quaternion.AngleAxis(a.Swivel, dir.normalized) * c.TransformDirection(poleCam));
+            }
+
+            Vector3 pivot = wrist + rot * pivotLocal;
+            Solve(a, ref wrist, rot, poleCam);
+            for (int i = 0; i < 3; i++)
+            {
+                Quaternion limited = LimitWrist(a, rot, a.ForeDir, out float load);
+                if (i == 0)
+                {
+                    a.WristLoad = load;
+                    a.WristLoadPeak = Mathf.Max(a.WristLoadPeak, load);
+                }
+                if (Quaternion.Angle(limited, rot) < 0.2f) break;
+                rot = limited;
+                wrist = pivot - rot * pivotLocal;
+                Solve(a, ref wrist, rot, poleCam);
+            }
         }
 
         // ------------------------------------------------------------------ editor previews
@@ -886,10 +1024,11 @@ namespace CheckoutDay6
         {
             var a = Get(left);
             if (!a.Ready) return;
-            if (!left && torchUp && Torch != null)
+            if (left == TorchLeft && torchUp && Torch != null)
             {
-                TorchCarry(a, CarryPos, Quaternion.Euler(CarryAim.x, CarryAim.y, 0f), out Vector3 wristCam, out Quaternion rotCam);
-                EditorPose(false, wristCam, rotCam, HandTool.Wrist, HandPose.Grip, CarryPole);
+                float m = TorchLeft ? -1f : 1f;
+                TorchCarry(a, new Vector3(CarryPos.x * m, CarryPos.y, CarryPos.z), Quaternion.Euler(CarryAim.x, CarryAim.y * m, 0f), out Vector3 wristCam, out Quaternion rotCam);
+                EditorPose(left, wristCam, rotCam, HandTool.Wrist, HandPose.Grip, new Vector3(CarryPole.x * m, CarryPole.y, CarryPole.z));
             }
             else
             {

@@ -16,6 +16,8 @@ namespace CheckoutDay6
         public string Prompt = "[E] 看纸条";
         /// <summary>Width and length of the sheet in metres (local X and Z).</summary>
         public Vector2 Size = new Vector2(0.21f, 0.297f);
+        /// <summary>How much of the light a page gives back while it lies where it was left.</summary>
+        public const float RestTone = 0.46f;
 
         [Header("Taken by the player after reading")]
         public bool TakenAfterRead;
