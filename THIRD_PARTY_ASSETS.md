@@ -95,7 +95,9 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 | 思源宋体 Source Han Serif CN | `SourceHanSerifCN-Regular.otf`、`-ExtraLight.otf` | 楼方印刷品与界面小字（正文、极细标注）、门牌 | SIL OFL 1.1 | `github.com/adobe-fonts/source-han-serif`（release 分支 `SubsetOTF/CN`） |
 | Special Elite | `SpecialElite-Regular.ttf` | 时间码、按键标注（打字机体） | Apache 2.0 | `github.com/google/fonts`（`apache/specialelite`） |
 
-界面上的绘制素材（主标题字、撕边旧纸、「已退房」印章、红色枯笔划痕、钥匙牌、绷带）在 `Assets/Art/UI/CodexPack/`，由项目成员提供并直接提交在工程里，不是从外部站点下载的。`Assets/Art/UI/` 下其余几张（胶片噪点、黑雾、从标题字里裁出的小红印）由 `Tools/UiArt/make_ui_art.py` 生成。
+界面上的绘制素材（主标题字、撕边旧纸、「已退房」印章、红色枯笔划痕、钥匙牌、绷带）在 `Assets/Art/UI/CodexPack/`，由项目成员提供并直接提交在工程里，不是从外部站点下载的。其中「已退房」印章原先盖在死亡页上，2026-12-13 起界面不再使用，文件保留。
+
+死亡页的标题"你没能撑过这一夜"是一张图（`Assets/Art/UI/death_head_red.png`），由 `Tools/UiArt/make_ui_art.py` 用龙藏体的字形画成血字：笔画加粗、边缘干涸发暗、局部蘸血不足、几处向下淌。`Assets/Art/UI/` 下其余几张（胶片噪点、黑雾、从标题字里裁出的小红印）由 `Tools/UiArt/make_ui_art.py` 生成。
 
 ## 音效
 

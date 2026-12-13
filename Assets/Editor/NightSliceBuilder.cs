@@ -2143,7 +2143,7 @@ namespace CheckoutDay6.Editor
 
             hud.Logo = UiTexture("CodexPack/title_logo_day6.png", false);
             hud.Paper = UiTexture("CodexPack/paper_note_blank.png", false);
-            hud.Stamp = UiTexture("CodexPack/stamp_checkout_red.png", false);
+            hud.DeathHead = UiTexture("death_head_red.png", false);
             hud.Slash = UiTexture("CodexPack/brush_slash_red.png", false);
             hud.KeyIcon = UiTexture("CodexPack/icon_key_008.png", false);
             hud.Bandage = UiTexture("CodexPack/icon_bandage.png", false);

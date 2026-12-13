@@ -12,7 +12,8 @@ namespace CheckoutDay6
     /// serif for what the building prints, a pen for what the player writes down, a
     /// typewriter for clocks and keys. Its pictures are the painted pieces in
     /// Assets/Art/UI/CodexPack — the title lettering, a torn sheet of the house notepaper,
-    /// the red checkout stamp, one stroke of a dry red brush, a brass key, a roll of bandage.
+    /// one stroke of a dry red brush, a brass key, a roll of bandage. One line is neither type
+    /// nor from the pack: the death page's heading, written in blood (Tools/UiArt).
     /// Nothing sits in a box. In play it is a dot, one prompt, subtitles and a timecode;
     /// being seen is told by the lens closing in. Everything the player needs to look up is
     /// on a slip of notepaper they carry (Tab). The title is filmed in the corridor
@@ -34,7 +35,7 @@ namespace CheckoutDay6
         [Header("Painted art")]
         public Texture2D Logo;
         public Texture2D Paper;
-        public Texture2D Stamp;
+        public Texture2D DeathHead;
         public Texture2D Slash;
         public Texture2D KeyIcon;
         public Texture2D Bandage;
@@ -90,11 +91,9 @@ namespace CheckoutDay6
         private Image _keyOnSheet;
         private Text _chapA, _chapB, _chapC, _pauseWhere, _pauseClock;
         private Image _chapSeal, _chapSlash;
-        private Text _deathWhen, _deathClock, _deathHead, _deathWhy, _endHead;
+        private Text _deathWhen, _deathClock, _deathWhy, _endHead;
         private Text[] _endLines;
-        private Shadow _deathGhost;
-        private Image _stamp;
-        private bool _stampLanded;
+        private Image _deathHead;
         private Menu _titleMenu, _pauseMenu, _settingsMenu;
         private bool _settings;
         private float _modalSince, _titleAge;
@@ -359,17 +358,25 @@ namespace CheckoutDay6
             _deathGroup = Group(_root, "Death");
             var t = (RectTransform)_deathGroup.transform;
 
-            _deathWhen = Print(t, "When", SerifLight, 22, 0.8f, Fade(Bone, 0.56f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(158f, 392f));
-            _deathClock = Print(t, "Clock", Typewriter, 21, 0.2f, Fade(Bone, 0.56f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(360f, 391f));
-            _deathHead = Print(t, "Head", Brush, 112, 0.03f, Bone, TextAnchor.LowerLeft, Vector2.zero, new Vector2(146f, 232f), _inkBreath);
-            _deathHead.text = "你没能撑过这一夜";
-            _deathGhost = Ghost(_deathHead, new Vector2(-3f, -2f), 0.45f);
-            _deathWhy = Print(t, "Why", SerifLight, 28, 0.18f, Fade(Bone, 0.8f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(158f, 184f));
+            _deathWhen = Print(t, "When", SerifLight, 22, 0.8f, Fade(Bone, 0.56f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(158f, DeathWhenY));
+            _deathClock = Print(t, "Clock", Typewriter, 21, 0.2f, Fade(Bone, 0.56f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(360f, DeathWhenY - 1f));
+            _deathWhy = Print(t, "Why", SerifLight, 28, 0.18f, Fade(Bone, 0.8f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(158f, 170f));
 
-            // Struck over the end of the line, the way the front desk closes an entry.
-            _stamp = MakeImage(t, "Stamp", Spr(Stamp), new Color(1f, 1f, 1f, 0f));
-            Anchor(_stamp.rectTransform, Vector2.zero, Vector2.zero, Center, new Vector2(1010f, 318f), new Vector2(338f, 280f));
-            _stamp.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 3f);
+            // "你没能撑过这一夜", written in blood. It is a picture, hung by the foot of its
+            // characters on the same left edge as the lines around it; what runs off them
+            // runs down towards the reason underneath. The three numbers are the ones
+            // Tools/UiArt/make_ui_art.py prints when it paints the picture.
+            const float emPx = 225f, leftPx = 27f, footPx = 242f, em = 120f, footY = 262f;
+            _deathHead = MakeImage(t, "Head", Spr(DeathHead), Color.white);
+            if (_inkBreath != null) _deathHead.material = _inkBreath;
+            float unit = em / emPx;
+            float w = DeathHead != null ? DeathHead.width : 1770f, h = DeathHead != null ? DeathHead.height : 336f;
+            Anchor(_deathHead.rectTransform, Vector2.zero, Vector2.zero, Vector2.zero,
+                new Vector2(158f - leftPx * unit, footY - (h - footPx) * unit), new Vector2(w, h) * unit);
+            // Red on a dark floor: a little black under it keeps its edge.
+            var under = _deathHead.gameObject.AddComponent<Shadow>();
+            under.effectColor = new Color(0f, 0f, 0f, 0.6f);
+            under.effectDistance = new Vector2(1.5f, -2.5f);
 
             var retry = MakeHint(t, "Retry", Vector2.zero, new Vector2(158f, 108f), false);
             SetHint(retry, "R", "回到检查点");
@@ -1059,7 +1066,7 @@ namespace CheckoutDay6
             float deathPage = 0f;
             if (dead)
             {
-                // The fall first, then the dark, then the words, then the stamp. The floor
+                // The fall first, then the dark, then the small print, then the heading. The floor
                 // the player is lying on stays in the picture.
                 float age = gm.DeathAge;
                 fade = Mathf.SmoothStep(0f, 0.6f, Mathf.InverseLerp(0.7f, 2.2f, age));
@@ -1295,55 +1302,21 @@ namespace CheckoutDay6
             return Mathf.Clamp01(1f - (InspectorAI.NearestDistance(Player.transform.position) - 0.8f) / 5.2f);
         }
 
+        private const float DeathWhenY = 402f;
+
         private void UpdateDeath(GameManager gm, bool dead, float page, float now)
         {
-            const float slamAt = 3.0f, slamLen = 0.13f;
             _deathGroup.alpha = dead ? page : 0f;
-            var rt = (RectTransform)_deathGroup.transform;
-            if (!dead)
-            {
-                _stampLanded = false;
-                SetAlpha(_stamp, 0f);
-                rt.anchoredPosition = Vector2.zero;
-                return;
-            }
+            if (!dead) return;
 
             _deathWhen.text = Where(gm);
-            _deathClock.rectTransform.anchoredPosition = new Vector2(158f + Width(_deathWhen) + 34f, 391f);
+            _deathClock.rectTransform.anchoredPosition = new Vector2(158f + Width(_deathWhen) + 34f, DeathWhenY - 1f);
             _deathClock.text = Clock(gm.NightElapsed);
             _deathWhy.text = gm.DeathReason;
-            // At the end of the line, catching its last stroke, the way a clerk closes an entry.
-            _stamp.rectTransform.anchoredPosition = new Vector2(146f + Width(_deathHead) + 178f, 338f);
-
-            // The stamp comes down hard: fast in, a jolt through the page, then still.
-            float k = (gm.DeathAge - slamAt) / slamLen;
-            float after = gm.DeathAge - slamAt - slamLen;
-            float scale = 1f, alpha = 0f;
-            if (k >= 0f && k < 1f)
-            {
-                scale = Mathf.Lerp(2.6f, 1f, k * k * k);
-                alpha = Mathf.Clamp01(k * 2.2f);
-            }
-            else if (k >= 1f)
-            {
-                scale = 1f + 0.03f * Mathf.Exp(-after * 16f) * Mathf.Cos(after * 40f);
-                alpha = 0.96f;
-                if (!_stampLanded)
-                {
-                    _stampLanded = true;
-                    if (Player.PlayerCamera != null) GameAudio.Instance?.PlayImpact(Player.PlayerCamera.transform.position, 0.9f, 0.6f);
-                }
-            }
-            _stamp.rectTransform.localScale = Vector3.one * scale;
-            SetAlpha(_stamp, alpha);
-
-            float jolt = after > 0f ? Mathf.Exp(-after * 11f) : 0f;
-            rt.anchoredPosition = jolt > 0.02f
-                ? new Vector2(UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f)) * (9f * jolt)
-                : Vector2.zero;
-            var off = new Vector2(-3f, -2f);
-            if (jolt > 0.05f) off += new Vector2(UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f)) * (10f * jolt);
-            _deathGhost.effectDistance = off;
+            // The heading comes up a beat after the small print, and darker first: blood
+            // shows on a dark floor only once the eye has found it.
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.25f, 3.3f, gm.DeathAge));
+            _deathHead.color = new Color(Mathf.Lerp(0.55f, 1f, k), Mathf.Lerp(0.5f, 1f, k), Mathf.Lerp(0.5f, 1f, k), k);
         }
 
         /// <summary>

@@ -240,8 +240,6 @@ namespace CheckoutDay6
             _player.TakeDamage(999f, "你被夜班护士开枪击中了。", _player.transform.position + _player.transform.forward * 4f + _player.transform.right * 2f);
             yield return Until(() => _gm.DeathAge > 2.75f, 6f);
             yield return Shot("ui_4a_death_words");
-            yield return Until(() => _gm.DeathAge > 3.0f, 2f);
-            for (int i = 0; i < 6; i++) yield return Shot("ui_4b_stamp_" + i);
             yield return Until(() => _gm.DeathAge > 4.4f, 3f);
             yield return Shot("ui_4_death");
             Note("interface pages photographed");
