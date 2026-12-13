@@ -3,86 +3,135 @@ using UnityEngine;
 namespace CheckoutDay6
 {
     /// <summary>
-    /// Raises a humanoid's right arm to point a handgun at a target, on top of whatever the
-    /// Animator is playing. Works on any Humanoid rig: it straightens the arm toward its
-    /// bind pose and swings the shoulder so the hand lies on the line to the target.
+    /// Gun handling for a humanoid that carries a pistol in the right hand and a torch in the
+    /// left. The stance, the raise and the recoil are library animation (the Animator's "Aim"
+    /// and "Fire" states); this only does what an animation cannot know: it turns the upper
+    /// body the last few degrees so the barrel is on the target, flips the muzzle for an
+    /// instant when a shot goes off, and keeps the torch in the left palm with its light
+    /// where the lens is.
     /// </summary>
     [DefaultExecutionOrder(200)]
     public class AimRig : MonoBehaviour
     {
         public Animator Anim;
-        /// <summary>Empty transform at the grip; +Z is the barrel, +Y the top of the gun.</summary>
+        /// <summary>Child of the right hand, at the grip; +Z is the barrel, +Y the top of the gun.</summary>
         public Transform GunPivot;
         public Transform Muzzle;
-        /// <summary>Grip position in the right hand's local space.</summary>
-        public Vector3 GripLocal;
+        /// <summary>The torch's light. It stays under the character's root, which aims it; this moves it to the lens.</summary>
+        public Light Torch;
+        /// <summary>Child of the left hand, in the palm: where the torch is held.</summary>
+        public Transform TorchGrip;
+        public Transform TorchModel;
+        /// <summary>How far ahead of the grip the lens is, along the torch.</summary>
+        public float LensAhead = 0.1f;
         public float BlendSpeed = 5f;
+        /// <summary>The most the upper body is turned to bring the barrel onto the target, in degrees.</summary>
+        public float MaxCorrection = 32f;
 
         [HideInInspector] public Vector3 TargetPosition;
-        /// <summary>0 = arm follows the animation, 1 = arm fully raised at the target.</summary>
+        /// <summary>0 = gun carried at the side, 1 = raised at the target.</summary>
         [HideInInspector] public float Weight;
 
         public float CurrentWeight { get; private set; }
 
+        private static readonly int AimId = Animator.StringToHash("Aim");
+        private static readonly int FireId = Animator.StringToHash("Fire");
+
+        private static readonly int FireState = Animator.StringToHash("Fire");
+
+        private Transform _chest;
+        private Quaternion _gunRest;
+        /// <summary>The turn that puts the barrel on the target, in the character's own frame.</summary>
+        private Quaternion _turn = Quaternion.identity;
         private float _recoil, _recoilVel;
-
-        /// <summary>The gun jumps: muzzle up, arm back, then both settle.</summary>
-        public void Kick() => _recoilVel += 26f;
-
-        private Transform _upper, _fore, _hand, _chest;
-        private Quaternion _foreRest, _handRest;
         private bool _ready;
 
-        private void Awake()
+        /// <summary>A shot: the arms take the library's recoil, the muzzle flips at once and settles.</summary>
+        public void Kick()
+        {
+            _recoilVel += 30f;
+            if (Anim != null) Anim.SetTrigger(FireId);
+        }
+
+        private bool Recoiling()
+        {
+            if (Anim == null) return false;
+            if (Anim.GetCurrentAnimatorStateInfo(0).shortNameHash == FireState) return true;
+            return Anim.IsInTransition(0) && Anim.GetNextAnimatorStateInfo(0).shortNameHash == FireState;
+        }
+
+        private void Awake() => Bind();
+
+        public void Bind()
         {
             if (Anim == null) Anim = GetComponentInChildren<Animator>();
             if (Anim == null || !Anim.isHuman) return;
-            _upper = Anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
-            _fore = Anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
-            _hand = Anim.GetBoneTransform(HumanBodyBones.RightHand);
-            _chest = Anim.GetBoneTransform(HumanBodyBones.Chest);
-            if (_upper == null || _fore == null || _hand == null) return;
-            // The instance is saved in its bind pose, where the arm is straight.
-            _foreRest = _fore.localRotation;
-            _handRest = _hand.localRotation;
-            _ready = true;
+            _chest = Anim.GetBoneTransform(HumanBodyBones.UpperChest);
+            if (_chest == null) _chest = Anim.GetBoneTransform(HumanBodyBones.Chest);
+            if (_chest == null) _chest = Anim.GetBoneTransform(HumanBodyBones.Spine);
+            if (GunPivot != null) _gunRest = GunPivot.localRotation;
+            _ready = _chest != null;
         }
 
         private void LateUpdate()
         {
-            if (!_ready) return;
-            CurrentWeight = Mathf.MoveTowards(CurrentWeight, Mathf.Clamp01(Weight), Time.deltaTime * BlendSpeed);
-            float w = Mathf.SmoothStep(0f, 1f, CurrentWeight);
-            _recoilVel += (-_recoil * 170f - _recoilVel * 17f) * Time.deltaTime;
-            _recoil += _recoilVel * Time.deltaTime;
-
-            if (w > 0.001f)
+            if (Anim != null)
             {
-                _fore.localRotation = Quaternion.Slerp(_fore.localRotation, _foreRest, w * 0.92f);
-                _hand.localRotation = Quaternion.Slerp(_hand.localRotation, _handRest, w);
-
-                Vector3 armDir = _hand.position - _upper.position;
-                Vector3 aimDir = TargetPosition - _upper.position;
-                if (armDir.sqrMagnitude > 1e-5f && aimDir.sqrMagnitude > 1e-5f)
-                {
-                    Quaternion swing = Quaternion.FromToRotation(armDir, aimDir);
-                    _upper.rotation = Quaternion.Slerp(_upper.rotation, swing * _upper.rotation, w);
-                }
-                if (Mathf.Abs(_recoil) > 0.001f)
-                    _upper.rotation = Quaternion.AngleAxis(-_recoil * 7f, transform.right) * _upper.rotation;
+                bool aim = Weight > 0.5f;
+                Anim.SetBool(AimId, aim);
+                // A shot asked for while the gun was coming down must not go off at the next raise.
+                if (!aim) Anim.ResetTrigger(FireId);
             }
+            Solve(Time.deltaTime);
+        }
+
+        /// <summary>Everything that follows the Animator in a frame. Public so the editor's pose renders use the same code.</summary>
+        public void Solve(float dt)
+        {
+            if (!_ready) return;
+            CurrentWeight = Mathf.MoveTowards(CurrentWeight, Mathf.Clamp01(Weight), dt * BlendSpeed);
+            float w = Mathf.SmoothStep(0f, 1f, CurrentWeight);
+            _recoilVel += (-_recoil * 260f - _recoilVel * 22f) * dt;
+            _recoil += _recoilVel * dt;
 
             if (GunPivot != null)
             {
-                GunPivot.position = _hand.TransformPoint(GripLocal);
-                Vector3 along = (_hand.position - _fore.position).normalized;
-                // Carried low: barrel continues the forearm, top of the gun facing forward.
-                // Aimed: barrel on the target.
-                Vector3 top = Vector3.Cross(along, transform.right);
-                Quaternion carry = Quaternion.LookRotation(along, top.sqrMagnitude > 0.01f ? top : Vector3.up);
-                Vector3 toTarget = TargetPosition - GunPivot.position;
-                Quaternion aim = toTarget.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toTarget, Vector3.up) : carry;
-                GunPivot.rotation = Quaternion.Slerp(carry, aim, w) * Quaternion.Euler(-_recoil * 16f, 0f, 0f);
+                GunPivot.localRotation = _gunRest;
+                if (w > 0.001f)
+                {
+                    // Turn the chest, and with it both arms, until the barrel lies on the target.
+                    // While a shot's recoil is playing the turn is held as it was: the kick is
+                    // part of the pose then, and correcting it away would be undoing the shot.
+                    Quaternion frame = transform.rotation;
+                    if (!Recoiling())
+                    {
+                        Quaternion chestWas = _chest.rotation, turn = Quaternion.identity;
+                        for (int i = 0; i < 3; i++)
+                        {
+                            Vector3 to = TargetPosition - GunPivot.position;
+                            if (to.sqrMagnitude < 0.09f) break;
+                            Quaternion.FromToRotation(GunPivot.forward, to).ToAngleAxis(out float angle, out Vector3 axis);
+                            if (angle < 0.05f) break;
+                            Quaternion step = Quaternion.AngleAxis(Mathf.Min(angle, MaxCorrection), axis);
+                            _chest.rotation = step * _chest.rotation;
+                            turn = step * turn;
+                        }
+                        _chest.rotation = chestWas;
+                        Quaternion local = Quaternion.Inverse(frame) * turn * frame;
+                        _turn = dt >= 0.5f ? local : Quaternion.Slerp(_turn, local, 1f - Mathf.Exp(-18f * dt));
+                    }
+                    Quaternion world = frame * _turn * Quaternion.Inverse(frame);
+                    _chest.rotation = Quaternion.Slerp(Quaternion.identity, world, w) * _chest.rotation;
+                }
+                else _turn = Quaternion.identity;
+                GunPivot.localRotation = _gunRest * Quaternion.Euler(-_recoil * 15f, 0f, 0f);
+            }
+
+            if (TorchGrip != null && Torch != null)
+            {
+                Quaternion beam = Torch.transform.rotation;
+                if (TorchModel != null) TorchModel.SetPositionAndRotation(TorchGrip.position, beam);
+                Torch.transform.position = TorchGrip.position + beam * Vector3.forward * LensAhead;
             }
         }
     }

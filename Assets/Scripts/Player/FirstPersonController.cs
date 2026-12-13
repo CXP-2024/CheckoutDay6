@@ -407,7 +407,7 @@ namespace CheckoutDay6
             {
                 spot.RegisterEntry(true);
                 InspectorAI.NotifyPlayerHid(spot, true);
-                GameManager.Instance?.Say("", "他看见你躲进去了。", 2.4f);
+                GameManager.Instance?.Say("", "她看见你躲进去了。", 2.4f);
             }
         }
 

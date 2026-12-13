@@ -50,6 +50,13 @@ namespace CheckoutDay6
         /// <summary>Something hard hitting wood or plaster: a bullet in the wall, a lid dropping, a body.</summary>
         public AudioClip[] Impacts;
 
+        [Header("Interface")]
+        public AudioClip MenuTick;
+        public AudioClip MenuConfirm;
+        public AudioClip MenuLatch;
+        public AudioClip PaperOut;
+        public AudioClip PaperFlick;
+
         [Header("Levels")]
         [Range(0f, 1f)] public float AmbienceVolume = 0.32f;
         [Range(0f, 1f)] public float HeartbeatVolume = 0.75f;
@@ -64,6 +71,14 @@ namespace CheckoutDay6
         private int _lastStep = -1, _lastBoot = -1;
         private float _stun;
         private AudioLowPassFilter _lowPass;
+        private float _bed, _duck = 1f;
+
+        // The interface's own voices. They are not part of the building: they outlive a
+        // scene load (so "back to the checkpoint" is heard through the reload), keep
+        // sounding while the world is held, and are not muffled with it.
+        private static AudioSource[] s_menu;
+        private static int s_menuNext;
+        private static float s_lastTick = -1f;
 
         private void Awake()
         {
@@ -76,6 +91,7 @@ namespace CheckoutDay6
 
             _ui = NewSource(false, 1f);
             _ambience = NewSource(true, 0f);
+            _ambience.ignoreListenerPause = true;
             _heart = NewSource(true, 0f);
             _breath = NewSource(false, 1f);
             _nextCreakAt = Time.time + Random.Range(25f, 45f);
@@ -83,7 +99,9 @@ namespace CheckoutDay6
 
         private void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance != this) return;
+            Instance = null;
+            AudioListener.pause = false;
         }
 
         private AudioSource NewSource(bool loop, float volume)
@@ -104,7 +122,7 @@ namespace CheckoutDay6
             if (on && !_ambience.isPlaying)
             {
                 _ambience.clip = Ambience;
-                _ambience.volume = 0f;
+                _ambience.volume = _bed = 0f;
                 _ambience.Play();
             }
             else if (!on)
@@ -119,8 +137,18 @@ namespace CheckoutDay6
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
+
+            // Paused, the building stops mid-sound and picks up where it left off: steps,
+            // shots, the heartbeat. Only its air stays in the room, turned well down, so the
+            // pause page is not dead silence.
+            bool held = GameManager.Instance != null && GameManager.Instance.IsPaused;
+            if (AudioListener.pause != held) AudioListener.pause = held;
+            _duck = Mathf.MoveTowards(_duck, held ? 0.4f : 1f, dt * 1.6f);
             if (_ambience.isPlaying)
-                _ambience.volume = Mathf.MoveTowards(_ambience.volume, AmbienceVolume, dt * 0.15f);
+            {
+                _bed = Mathf.MoveTowards(_bed, AmbienceVolume, dt * 0.15f);
+                _ambience.volume = _bed * _duck;
+            }
 
             UpdateStun(dt);
 
@@ -254,7 +282,8 @@ namespace CheckoutDay6
 
         public void PlayHeavyStep(Vector3 pos, float volume = 0.6f)
         {
-            PlayAt(Pick(BootSteps, ref _lastBoot), pos, volume, 0.06f, 24f, 0.78f);
+            // The night nurse wears ward shoes, not boots: the same recordings, not pitched down.
+            PlayAt(Pick(BootSteps, ref _lastBoot), pos, volume, 0.06f, 24f, 1.02f);
         }
 
         public void PlayDoor(Vector3 pos, bool quiet, bool closing)
@@ -280,6 +309,68 @@ namespace CheckoutDay6
         {
             PlayAt(closing ? DoorCreakClose : DoorCreakOpen, pos, volume, 0.08f, 10f, 1.3f);
         }
+
+        // ------------------------------------------------------------------ interface
+
+        private static void Menu(AudioClip clip, float volume, float pitch = 1f)
+        {
+            if (clip == null) return;
+            if (s_menu == null || s_menu[0] == null)
+            {
+                var go = new GameObject("MenuSound");
+                DontDestroyOnLoad(go);
+                s_menu = new AudioSource[4];
+                for (int i = 0; i < s_menu.Length; i++)
+                {
+                    var s = s_menu[i] = go.AddComponent<AudioSource>();
+                    s.spatialBlend = 0f;
+                    s.playOnAwake = false;
+                    s.ignoreListenerPause = true;
+                    s.bypassListenerEffects = true;
+                    s.bypassReverbZones = true;
+                }
+            }
+            // One voice each, in turn: a tick must not bend the pitch of the paper still sounding.
+            var src = s_menu[s_menuNext];
+            s_menuNext = (s_menuNext + 1) % s_menu.Length;
+            src.clip = clip;
+            src.volume = volume;
+            src.pitch = pitch;
+            src.Play();
+        }
+
+        /// <summary>For the self-test: is this interface sound playing at this moment?</summary>
+        public static bool MenuSounding(AudioClip clip)
+        {
+            if (clip == null || s_menu == null) return false;
+            foreach (var s in s_menu)
+                if (s != null && s.clip == clip && s.isPlaying) return true;
+            return false;
+        }
+
+        /// <summary>The mark moving to another line. Sweeping the mouse down a menu gives a few ticks, not a rattle.</summary>
+        public void PlayMenuMove()
+        {
+            if (Time.unscaledTime - s_lastTick < 0.05f) return;
+            s_lastTick = Time.unscaledTime;
+            Menu(MenuTick, 0.3f, Random.Range(0.84f, 0.9f));
+        }
+
+        /// <summary>One notch of a setting, a little higher the further along the stroke is.</summary>
+        public void PlayMenuDial(float value01) => Menu(MenuTick, 0.32f, Mathf.Lerp(0.8f, 1.2f, value01));
+
+        /// <summary>A line chosen. Those that throw something away (the night so far, the game) close like a bolt.</summary>
+        public void PlayMenuConfirm(bool final)
+        {
+            if (final) Menu(MenuLatch, 0.55f, 0.92f);
+            else Menu(MenuConfirm, 0.42f, 0.86f);
+        }
+
+        /// <summary>The slip coming out as the game is paused, and going back.</summary>
+        public void PlayPause(bool open) => Menu(open ? PaperOut : PaperFlick, open ? 0.7f : 0.5f, open ? 1f : 1.1f);
+
+        /// <summary>Turning to the settings and back.</summary>
+        public void PlayPage() => Menu(PaperFlick, 0.45f, 1.28f);
 
         public void PlayFlashlight(bool on) => Ui(on ? SwitchOn : SwitchOff, 0.5f);
         public void PlayPaper() => Ui(PageTurn, 0.8f);

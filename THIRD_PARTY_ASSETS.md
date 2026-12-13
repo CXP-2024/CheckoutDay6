@@ -18,7 +18,8 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 | 游戏角色 | 模型 |
 | --- | --- |
 | 管家 | `Business_Male_02` |
-| 持枪检查员 | `Police_Male_02` |
+| 夜班护士（持枪查房的人） | `Medical_Female_01` |
+| 原先的持枪检查员（已不用） | `Police_Male_02` |
 | 002 房 · 林女士 | `Female_Adult_14` |
 | 005 房 · 周先生 | `Male_Adult_03` |
 | 008 房 · 前任员工 | `Construction_Male_02` |
@@ -47,13 +48,24 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 - 位置：`Assets/ThirdParty/Mesh2Motion/`；下载到的 GLB 在 `Source~/`（Unity 不导入），由 `Tools/ThirdPartyAssets/glb_to_fbx.py` 用 Blender 转成 FBX，再由 `Assets/Editor/ClipLab.cs` 设为 Humanoid 动画
 - 共 22 个片段（约 1.4 MB）：`chest-open`、`consume`、`crouch-idle`、`hit-chest`、`hit-head`、`hit-knockback`、`idle-lantern`、`idle-torch`、`interact`、`kneel`、`knock`、`laytoidle`、`open-door`、`pick-up`、`pickup-table`、`push`、`rest-pose`、`sitting-writing`、`sleeping`、`texting-walk`、`walk-cautious`、`weapon-draw`，外加 `skeleton.glb`
 
-这些是第三人称全身动画，没有整段播放。目前用到三个片段里"手从身侧伸到目标"的那一段（`ClipLab.BakeReach`）：手沿直线走了多远、偏离直线多少、手腕转了多少、手指途中张开多少，逐帧取出后套到游戏里的伸手动作上，起点和终点仍由游戏决定。
+另有 11 个手枪片段（约 0.6 MB，2026-12-13 下载）：`pistol-idle`、`pistol-idle-aim`、`pistol-aim-up`、`pistol-aim-neutral`、`pistol-aim-down`、`pistol-shoot`、`pistol-fire`、`pistol-walk`、`pistol-reload`、`pistol-reload-2`、`pistol-prone`。夜班护士用到其中两个，整段播放：`pistol-idle-aim` 是她举枪的站姿（左臂那部分同时用作巡逻时举手电的姿势），`pistol-fire` 的第一下后坐是她开枪的动作。
+
+片段文件里没有网格，Unity 读到的"默认姿势"其实是动画第一帧，用它生成的人形骨架会把前倾的持枪站姿当成直立。所以转换脚本另外导出一个 `t_pose.fbx`（同一副骨架的真正 T 字姿势，无动画），手枪片段和 `idle_torch` 的人形骨架都取自它（`ClipLab.ConfigureWholeBody`）；早先那 22 个片段只取手的轨迹，仍用各自的骨架。
+
+其余片段是第三人称全身动画，没有整段播放。目前用到三个片段里"手从身侧伸到目标"的那一段（`ClipLab.BakeReach`）：手沿直线走了多远、偏离直线多少、手腕转了多少、手指途中张开多少，逐帧取出后套到游戏里的伸手动作上，起点和终点仍由游戏决定。
 
 | 游戏动作 | 片段 | 取用时间段 |
 | --- | --- | --- |
 | 伸手握门把手 | `open-door`（右手，镜像给左手） | 0.00–1.25 秒 |
 | 伸手掀木箱盖 | `chest-open`（左手） | 0.42–0.83 秒 |
 | 伸手拿钥匙、伸手拿纸条 | `pickup-table`（左手） | 0.00–0.42 秒 |
+
+## 枪口火焰、烟与碎屑贴图：Kenney Particle Pack
+
+- 来源：<https://opengameart.org/content/particle-pack-80-sprites>（`kenney_particlePack.zip`，9.8 MB，作者 Kenney Vleugels，kenney.nl），下载日期 2026-12-13
+- 授权：CC0 1.0，原文见 `Assets/Art/FX/Kenney/License.txt`
+- 位置：`Assets/Art/FX/Kenney/`，只取了用得上的 17 张（每张 512×512，随仓库提交）：`muzzle_01`–`05`（枪口火焰侧面）、`scorch_01`/`02`（枪口火焰正面）、`smoke_01`/`04`/`05`/`07`（硝烟与墙灰）、`dirt_01`–`03`（墙皮碎屑）、`circle_05`（火药火星）、`trace_01`、`flare_01`
+- 处理：贴图本身是黑底白图、没有透明通道，导入时把亮度当作透明度（`SliceFx.KenneyTexture`），图片文件未改动
 
 ## 手势数据：VoxHands
 
@@ -111,5 +123,6 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 ### 做过的处理
 
 - `doors_and_props/` 的 15 个文件原始录音很轻，统一做了峰值归一化（最多放大 6 倍）。
+- 界面音效（`Assets/Art/Audio/UI/` 下 5 个文件）不是另找的素材，而是用 `Tools/UiAudio/make_ui_audio.py` 从 `doors_and_props/` 的 CC0 录音里裁出来的：`menu_tick`、`menu_confirm` 取自开关声，`menu_latch` 取自门锁声，`paper_out`、`paper_flick` 取自翻纸声。只做了裁切和首尾淡入淡出，没有合成。
 - `gun/pistol_shot_1..3.wav` 是从一段连开四枪的 CZ-52 录音（`cz.wav`）里切出的后三枪，各加了淡入淡出。
 - 其余文件原样复制，只改了个别文件名前缀。

@@ -32,6 +32,7 @@ namespace CheckoutDay6
             // Before anything in the scene runs: no mouse capture, no keyboard or mouse input.
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-ckAutoTest") < 0) return;
             GameInput.Suppressed = true;
+            GameSettings.ReadOnly = true;
             // Silent too: an off-screen test should not fire gunshots out of the speakers.
             AudioListener.volume = 0f;
         }
@@ -57,9 +58,9 @@ namespace CheckoutDay6
             File.WriteAllText(Path.Combine(_dir, "autotest.txt"), "", new UTF8Encoding(false));
             yield return RunAll();
             Write(_fails == 0 ? "ALL PASSED" : _fails + " FAILED");
-            // Let the last screenshot finish being written before the renderer is torn down.
+            // Let the last screenshot finish being written before the process ends.
             yield return new WaitForSecondsRealtime(0.6f);
-            Application.Quit(_fails == 0 ? 0 : 3);
+            GameExit.Quit(_fails == 0 ? 0 : 3);
         }
 
         private void OnLog(string condition, string stack, LogType type)
@@ -142,6 +143,17 @@ namespace CheckoutDay6
             yield return new WaitForSecondsRealtime(9.5f);
             yield return Shot("ui_2a_play_quiet");
 
+            // Standing still, two frames a moment apart: what differs between them is what
+            // the player sees crawl. Once as shipped, once with the grain stroke at nought.
+            yield return Shot("still_grain_a");
+            yield return Shot("still_grain_b");
+            float grainWas = GameSettings.Grain;
+            GameSettings.Grain = 0f;
+            yield return new WaitForSecondsRealtime(0.2f);
+            yield return Shot("still_clean_a");
+            yield return Shot("still_clean_b");
+            GameSettings.Grain = grainWas;
+
             hud.DebugDanger = 0.55f;
             yield return new WaitForSecondsRealtime(1.6f);
             yield return Shot("ui_2b_noticed");
@@ -191,29 +203,41 @@ namespace CheckoutDay6
             hud.DebugTab = false;
             yield return new WaitForSecondsRealtime(0.8f);
 
+            // The interface is heard: paper as the game is paused, a tick as the mark moves,
+            // the page as the settings open. (The run is muted, but the voices still play.)
+            var sound = GameAudio.Instance;
             _gm.SetPaused(true);
+            yield return Until(() => GameAudio.MenuSounding(sound.PaperOut), 0.5f);
+            Check("pausing is heard, and holds the building's sound", GameAudio.MenuSounding(sound.PaperOut) && AudioListener.pause,
+                $"paper {GameAudio.MenuSounding(sound.PaperOut)}, world held {AudioListener.pause}");
             yield return new WaitForSecondsRealtime(1.0f);
             yield return Shot("ui_3_pause");
             hud.DebugSelect(3);
+            Check("moving along the menu is heard", GameAudio.MenuSounding(sound.MenuTick));
             yield return new WaitForSecondsRealtime(0.07f);
             yield return Shot("ui_3b_pause_leave_shudder");
             yield return new WaitForSecondsRealtime(0.7f);
             yield return Shot("ui_3c_pause_leave");
             hud.DebugSettings(true);
+            Check("turning to the settings is heard", GameAudio.MenuSounding(sound.PaperFlick));
             yield return new WaitForSecondsRealtime(0.9f);
             yield return Shot("ui_3d_settings");
             hud.DebugSelect(1);
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Shot("ui_3e_settings_volume");
             hud.DebugSettings(false);
-            yield return new WaitForSecondsRealtime(0.3f);
+            yield return new WaitForSecondsRealtime(0.5f);
             _gm.SetPaused(false);
+            yield return Until(() => GameAudio.MenuSounding(sound.PaperFlick), 0.5f);
+            yield return null;
+            Check("unpausing is heard, and lets the building go on", GameAudio.MenuSounding(sound.PaperFlick) && !AudioListener.pause,
+                $"paper {GameAudio.MenuSounding(sound.PaperFlick)}, world held {AudioListener.pause}");
             yield return new WaitForSecondsRealtime(0.6f);
 
             // Shot in the corridor, so the fall ends looking along the floor.
             yield return Look(new Vector3(-6.2f, 0f, 4.1f), new Vector3(0f, 1.4f, 4.1f));
             yield return new WaitForSecondsRealtime(0.5f);
-            _player.TakeDamage(999f, "你被检查员开枪击中了。", _player.transform.position + _player.transform.forward * 4f + _player.transform.right * 2f);
+            _player.TakeDamage(999f, "你被夜班护士开枪击中了。", _player.transform.position + _player.transform.forward * 4f + _player.transform.right * 2f);
             yield return Until(() => _gm.DeathAge > 2.75f, 6f);
             yield return Shot("ui_4a_death_words");
             yield return Until(() => _gm.DeathAge > 3.0f, 2f);
@@ -482,8 +506,17 @@ namespace CheckoutDay6
                 }
                 if (_inspector.ShotsFired > shots0) { shot = true; break; }
                 if (_inspector.Current != InspectorAI.State.Aim) leftAimEarly = true;
-                yield return new WaitForSeconds(0.15f);
+                // Frame by frame at the end, so the shot is caught in the frame it goes off.
+                if (_inspector.AimProgress > 0.8f) yield return null;
+                else yield return new WaitForSeconds(0.15f);
             }
+            // The shot itself, frame by frame: flame, recoil, smoke.
+            if (shot)
+                for (int i = 0; i < 8; i++)
+                {
+                    ScreenCapture.CaptureScreenshot(Path.Combine(_dir, $"film_shot_{i:00}.png"));
+                    yield return null;
+                }
             float aimTook = Time.time - aimStart;
             _player.SetFlashlight(false);
             Check("noise during the aim does not reset it", shot && !leftAimEarly && _inspector.SoundsIgnoredWhileAiming > ignored0,

@@ -30,7 +30,6 @@ namespace CheckoutDay6
         public Transform Eye;
         public Light Torch;
         public Light MuzzleLight;
-        public LineRenderer Laser;
         public GunEffects Effects;
         public Transform[] PatrolPoints;
 
@@ -170,7 +169,6 @@ namespace CheckoutDay6
             Agent.updateRotation = true;
             _lastPos = transform.position;
             LastKnownPosition = transform.position;
-            if (Laser != null) Laser.enabled = false;
             if (MuzzleLight != null) MuzzleLight.enabled = false;
             EnterPatrol(false);
         }
@@ -195,7 +193,6 @@ namespace CheckoutDay6
                     Agent.isStopped = true;
                 }
                 if (Rig != null) Rig.Weight = 0f;
-                if (Laser != null) Laser.enabled = false;
                 if (MuzzleLight != null && MuzzleLight.enabled && Time.time > _muzzleUntil) MuzzleLight.enabled = false;
                 UpdateAnimation();
                 UpdateFootsteps();
@@ -219,7 +216,7 @@ namespace CheckoutDay6
             UpdateDoors(dt);
             UpdateAnimation();
             UpdateFootsteps();
-            UpdateTorchAndLaser(dt);
+            UpdateTorchAndAim(dt);
         }
 
         // ------------------------------------------------------------------ senses
@@ -290,7 +287,7 @@ namespace CheckoutDay6
             {
                 // Half a glimpse: walk over for a closer look instead of opening fire.
                 _suspicionRaised = true;
-                Bark("……那边是谁？");
+                Bark("……那边是哪位？");
                 BeginInvestigate(LastKnownPosition, InvestigateSpeed, false);
             }
         }
@@ -323,7 +320,7 @@ namespace CheckoutDay6
             if (Current == State.CheckSpot && _spotReached) return;
 
             bool loud = e.Category == SoundCategory.InfectedNoise || e.Radius >= 10f;
-            if (Current == State.Patrol || Current == State.LookAround) Bark(loud ? "……什么动静？" : "……谁在那儿？");
+            if (Current == State.Patrol || Current == State.LookAround) Bark(loud ? "……什么动静？" : "……谁还没睡？");
             LastKnownPosition = e.Position;
             BeginInvestigate(e.Position, loud ? InvestigateSpeed * 1.25f : InvestigateSpeed, false);
         }
@@ -338,7 +335,7 @@ namespace CheckoutDay6
             if (!SeesPlayer && !IsAlerted) return;
             _spotQueue.Clear();
             _afterChase = true;
-            Bark("出来！我看见你了。");
+            Bark("出来吧。我看见你了。");
             BeginCheckSpot(spot);
         }
 
@@ -515,8 +512,8 @@ namespace CheckoutDay6
             _spot = null;
             if (checkedSpot.IsOccupied && _player.IsHiding && _player.CurrentHidingSpot == checkedSpot)
             {
-                Bark("出来！");
-                _player.TakeDamage(FoundInSpotDamage, "你被检查员从" + checkedSpot.DisplayName + "里拖了出来。", transform.position);
+                Bark("出来。");
+                _player.TakeDamage(FoundInSpotDamage, "你被夜班护士从" + checkedSpot.DisplayName + "里拖了出来。", transform.position);
                 GameManager.Instance?.NotifySpotted();
                 Detection = 1f;
                 LastKnownPosition = _player.transform.position;
@@ -533,7 +530,7 @@ namespace CheckoutDay6
         private void Spot()
         {
             GameManager.Instance?.NotifySpotted();
-            Bark("站住！别动！", true);
+            Bark("站住。别动。", true);
             BeginAim(FirstAimTime);
         }
 
@@ -572,7 +569,7 @@ namespace CheckoutDay6
             if (MuzzleLight != null)
             {
                 MuzzleLight.enabled = true;
-                _muzzleUntil = Time.time + 0.07f;
+                _muzzleUntil = Time.time + 0.05f;
             }
 
             float dist = Vector3.Distance(transform.position, _player.transform.position);
@@ -586,7 +583,7 @@ namespace CheckoutDay6
             {
                 ShotsHit++;
                 GameManager.Instance?.NotifyShot();
-                _player.TakeDamage(ShotDamage, "你被检查员开枪击中了。", muzzle);
+                _player.TakeDamage(ShotDamage, "你被夜班护士开枪击中了。", muzzle);
             }
 
             SetState(State.Recover);
@@ -668,8 +665,8 @@ namespace CheckoutDay6
             _nextBarkAt = Time.time + 5f;
             var gm = GameManager.Instance;
             if (gm == null) return;
-            if (force) gm.SayNow("检查员", text, 2.4f);
-            else gm.Say("检查员", text, 2.4f);
+            if (force) gm.SayNow("夜班护士", text, 2.4f);
+            else gm.Say("夜班护士", text, 2.4f);
         }
 
         /// <summary>Opens any closed door the current path is about to pass through.</summary>
@@ -745,7 +742,7 @@ namespace CheckoutDay6
             }
         }
 
-        private void UpdateTorchAndLaser(float dt)
+        private void UpdateTorchAndAim(float dt)
         {
             bool aiming = Current == State.Aim || (Current == State.Recover && SeesPlayer);
             Vector3 target = LastKnownPosition + Vector3.up * (_player.IsCrouching ? 0.6f : 1.15f);
@@ -769,24 +766,6 @@ namespace CheckoutDay6
             }
 
             if (MuzzleLight != null && MuzzleLight.enabled && Time.time > _muzzleUntil) MuzzleLight.enabled = false;
-
-            if (Laser != null)
-            {
-                bool show = Current == State.Aim && Rig != null && Rig.Muzzle != null && Rig.CurrentWeight > 0.6f;
-                Laser.enabled = show;
-                if (show)
-                {
-                    Vector3 from = Rig.Muzzle.position;
-                    Vector3 to = target;
-                    if (Physics.Linecast(from, to, out var hit, Occluders, QueryTriggerInteraction.Ignore)) to = hit.point;
-                    Laser.SetPosition(0, from);
-                    Laser.SetPosition(1, to);
-                    // The beam tightens from amber to red as the shot approaches.
-                    Color c = Color.Lerp(new Color(1f, 0.55f, 0.1f), new Color(1f, 0.05f, 0.05f), AimProgress);
-                    Laser.startColor = c;
-                    Laser.endColor = c;
-                }
-            }
         }
     }
 }

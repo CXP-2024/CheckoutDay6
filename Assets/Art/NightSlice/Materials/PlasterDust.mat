@@ -29,7 +29,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 8f56b41e4dcd65442bcade4ea678173b, type: 3}
+        m_Texture: {fileID: 2800000, guid: 921f475eec5040c408280bcf8bd9e619, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
@@ -70,10 +70,10 @@ Material:
     - _Surface: 1
     - _ZWrite: 0
     m_Colors:
-    - _BaseColor: {r: 0.78, g: 0.75, b: 0.68, a: 0.5}
+    - _BaseColor: {r: 0.78, g: 0.75, b: 0.68, a: 0.42}
     - _BaseColorAddSubDiff: {r: 0, g: 0, b: 0, a: 0}
     - _CameraFadeParams: {r: 0, g: Infinity, b: 0, a: 0}
-    - _Color: {r: 0.78, g: 0.75, b: 0.68, a: 0.5}
+    - _Color: {r: 0.78, g: 0.75, b: 0.68, a: 0.42}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SoftParticleFadeParams: {r: 0, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []

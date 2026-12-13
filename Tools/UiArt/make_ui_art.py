@@ -4,7 +4,7 @@
 
 The painted pieces (title lettering, torn paper, the checkout stamp, the brush stroke, the
 key and the bandage) are in Assets/Art/UI/CodexPack and are used as they are. This script
-only makes what has to be a mask or a tile: film grain, a black fog, and the small red
+only makes what has to be a mask: a black fog, and the small red
 seal cut out of the title lettering so it can be struck on other pages. Everything is seeded, so the files come out the same every time.
 """
 import os
@@ -70,13 +70,7 @@ def save_rgba(rgb, alpha, name, size=None):
     im.save(os.path.join(OUT, name))
 
 
-# ---------------------------------------------------------------- grain and fog
-
-def grain():
-    # Film grain: nearly white noise, a touch clumped.
-    g = ranked(noise(256, 0.35, 11))
-    save_l(g, "grain.png")
-
+# ---------------------------------------------------------------- fog
 
 def fog():
     N = 512
@@ -111,7 +105,6 @@ def seal():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    grain()
     fog()
     seal()
     print("ui art written to", OUT)

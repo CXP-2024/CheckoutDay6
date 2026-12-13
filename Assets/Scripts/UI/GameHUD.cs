@@ -41,12 +41,12 @@ namespace CheckoutDay6
         public Texture2D Seal;
 
         [Header("Masks")]
-        public Texture2D Grain;
         public Texture2D Fog;
         public Shader InkShader;
-        public Shader GrainShader;
 
         [Header("Lens")]
+        // The scene's own grade; the film grain in it is turned from the settings page.
+        public Volume LookVolume;
         public Volume DangerVolume;
         public Volume BlurVolume;
 
@@ -68,7 +68,7 @@ namespace CheckoutDay6
         private static readonly int UiTime = Shader.PropertyToID("_CkUiTime");
 
         private Font _fallback;
-        private Material _inkBreath, _grainMat;
+        private Material _inkBreath;
         private RectTransform _root;
 
         // play
@@ -85,7 +85,6 @@ namespace CheckoutDay6
         // full-screen layers
         private Image _fade, _fog;
         private float _fadeNow, _fogNow;
-        private RawImage _grain;
         private CanvasGroup _titleGroup, _titleFront, _chapterGroup, _pauseGroup, _deathGroup, _endGroup;
         private RectTransform _logo, _sheet;
         private Image _keyOnSheet;
@@ -102,6 +101,8 @@ namespace CheckoutDay6
 
         private DepthOfField _dof;
         private LensDistortion _lens;
+        private FilmGrain _film;
+        private bool _wasPaused;
 
         private void Awake()
         {
@@ -183,20 +184,6 @@ namespace CheckoutDay6
             BuildPause();
             BuildDeath();
             BuildEnd();
-
-            // Grain over all of it, type included.
-            var grainGo = new GameObject("Grain", typeof(RectTransform));
-            grainGo.transform.SetParent(_root, false);
-            _grain = grainGo.AddComponent<RawImage>();
-            _grain.texture = Grain;
-            _grain.raycastTarget = false;
-            Stretch(_grain.rectTransform);
-            if (GrainShader != null && Grain != null)
-            {
-                _grainMat = new Material(GrainShader);
-                _grain.material = _grainMat;
-            }
-            else _grain.enabled = false;
         }
 
         private void BuildPlay()
@@ -861,6 +848,7 @@ namespace CheckoutDay6
             menu.SelectedAt = Time.unscaledTime;
             _modalSince = Time.unscaledTime - 0.15f;
             if (!open) GameSettings.Save();
+            GameAudio.Instance?.PlayPage();
         }
 
         private void Select(Menu menu, int index)
@@ -870,6 +858,7 @@ namespace CheckoutDay6
             if (index == menu.Selected) return;
             menu.Selected = index;
             menu.SelectedAt = Time.unscaledTime;
+            GameAudio.Instance?.PlayMenuMove();
         }
 
         /// <summary>Which line the pointer is on, and how far along its setting stroke (or -1).</summary>
@@ -910,13 +899,17 @@ namespace CheckoutDay6
                 bool click = GameInput.GetLeftClickPressed() && over == menu.Selected;
                 if (chosen.Set != null)
                 {
+                    float was = chosen.Get();
                     int side = GameInput.GetMenuSide();
                     if (side != 0) chosen.Set(Mathf.Clamp01(Mathf.Round((chosen.Get() + side * 0.1f) * 10f) / 10f));
                     else if (click && along >= 0f) chosen.Set(Mathf.Round(along * 10f) / 10f);
+                    // Each notch is heard, a little higher the further along; at either end, nothing.
+                    if (!Mathf.Approximately(chosen.Get(), was)) GameAudio.Instance?.PlayMenuDial(chosen.Get());
                 }
                 else if (GameInput.GetConfirmPressed() || click)
                 {
                     GameInput.ConsumeInteract();
+                    GameAudio.Instance?.PlayMenuConfirm(chosen.Danger);
                     chosen.Act?.Invoke();
                     return;
                 }
@@ -1098,6 +1091,12 @@ namespace CheckoutDay6
             _chapterGroup.alpha = chapter;
             if (chapter > 0f) LayChapter(gm);
 
+            if (gm.IsPaused != _wasPaused)
+            {
+                // The slip comes out of the pocket, and goes back.
+                _wasPaused = gm.IsPaused;
+                GameAudio.Instance?.PlayPause(gm.IsPaused);
+            }
             _pauseGroup.alpha = Mathf.MoveTowards(_pauseGroup.alpha, paused ? 1f : 0f, dt * (paused ? 5f : 9f));
             if (paused || _pauseGroup.alpha > 0f)
             {
@@ -1130,12 +1129,27 @@ namespace CheckoutDay6
 
             UpdateLens(dt, modal, blur);
 
-            if (_grainMat != null)
-            {
-                _grainMat.SetFloat("_Intensity", Mathf.Lerp(0.2f, 0.36f, _danger) * Mathf.Lerp(0.25f, 1.5f, GameSettings.Grain));
-                _grainMat.SetFloat("_GrainSize", Mathf.Max(1f, Screen.height / 1080f));
-            }
+            UpdateGrain();
         }
+
+        /// <summary>
+        /// Film grain belongs to the lens, so it lies on the room and nowhere else: URP's
+        /// own, which thins out in the highlights the way film does. Nothing is laid over
+        /// the interface. A grain multiplied over a lit sheet of paper makes the paper
+        /// crawl while the ink on it sits still, and that reads as a fault. The settings
+        /// stroke runs from none at all to twice the usual; being hunted roughens it.
+        /// </summary>
+        private void UpdateGrain()
+        {
+            if (LookVolume == null) return;
+            if (_film == null && !LookVolume.profile.TryGet(out _film)) return;
+            float amount = GameSettings.Grain * 2f * Mathf.Lerp(1f, 1.8f, Mathf.SmoothStep(0f, 1f, _danger));
+            _film.active = amount > 0.001f;
+            _film.intensity.value = Mathf.Min(1f, FilmGrainAtRest * amount);
+        }
+
+        /// <summary>URP film grain intensity with the settings stroke at its middle and nobody about.</summary>
+        public const float FilmGrainAtRest = 0.14f;
 
         private void UpdateTitle(GameManager gm, bool title, float dt, float now)
         {

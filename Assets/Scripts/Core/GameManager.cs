@@ -149,7 +149,7 @@ namespace CheckoutDay6
 
             if (!s_hasCheckpoint)
             {
-                Say("广播", "各位员工，晚上好。夜间巡查已经开始，请留在宿舍内。", 4.5f, IntroDuration);
+                Say("广播", "各位员工，晚上好。夜间查房已经开始，请留在宿舍内。", 4.5f, IntroDuration);
                 Say("广播", "祝您休息愉快。", 2.5f);
             }
             else
@@ -177,15 +177,15 @@ namespace CheckoutDay6
             if (IsEnded)
             {
                 EndFade = Mathf.MoveTowards(EndFade, 1f, Time.unscaledDeltaTime * 0.6f);
-                if (GameInput.GetRestartPressed()) RestartNight(true);
+                if (GameInput.GetRestartPressed()) { GameAudio.Instance?.PlayMenuConfirm(true); RestartNight(true); }
                 else if (GameInput.GetPausePressed()) QuitGame();
                 return;
             }
 
             if (IsDead)
             {
-                if (DeathAge > 1.6f && GameInput.GetRestartPressed()) RestartNight(false);
-                else if (DeathAge > 3.4f && GameInput.GetPausePressed()) ReturnToTitle();
+                if (DeathAge > 1.6f && GameInput.GetRestartPressed()) { GameAudio.Instance?.PlayMenuConfirm(true); RestartNight(false); }
+                else if (DeathAge > 3.4f && GameInput.GetPausePressed()) { GameAudio.Instance?.PlayMenuConfirm(false); ReturnToTitle(); }
                 return;
             }
 
@@ -194,7 +194,7 @@ namespace CheckoutDay6
             {
                 // On the settings page A and D turn things; nothing there restarts or quits.
                 if (PauseSubpage) return;
-                if (GameInput.GetRestartPressed()) RestartNight(false);
+                if (GameInput.GetRestartPressed()) { GameAudio.Instance?.PlayMenuConfirm(true); RestartNight(false); }
                 else if (GameInput.GetQuitPressed()) QuitGame();
                 return;
             }
@@ -398,7 +398,7 @@ namespace CheckoutDay6
             }
             if (InspectorAI.AnyoneAlerted)
             {
-                Say("", "他就在外面。现在躺下等于送死。", 2.6f);
+                Say("", "她就在外面。现在躺下等于送死。", 2.6f);
                 return false;
             }
             Stage = NightStage.Complete;
@@ -429,14 +429,7 @@ namespace CheckoutDay6
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
-        public void QuitGame()
-        {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
-        }
+        public void QuitGame() => GameExit.Quit();
 
         public static void SetCursorLocked(bool locked)
         {

@@ -54,11 +54,13 @@ namespace CheckoutDay6.Editor
         {
             var folders = new[] { AnimDir, M2MDir }.Where(AssetDatabase.IsValidFolder).ToArray();
             if (folders.Length == 0) return;
+            ConfigureWholeBody(report);
             foreach (string path in AssetDatabase.FindAssets("t:Model", folders).Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p))
             {
                 var mi = AssetImporter.GetAtPath(path) as ModelImporter;
                 if (mi == null || mi.animationType == ModelImporterAnimationType.Human) continue;
                 string file = Path.GetFileNameWithoutExtension(path);
+                if (file == "t_pose") continue;
                 mi.animationType = ModelImporterAnimationType.Human;
                 mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                 mi.sourceAvatar = null;
@@ -79,6 +81,59 @@ namespace CheckoutDay6.Editor
                 mi.SaveAndReimport();
                 Avatar av = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
                 report?.AppendLine($"configured {path}: avatar {(av == null ? "NONE" : $"valid={av.isValid} human={av.isHuman}")}");
+            }
+        }
+
+        /// <summary>
+        /// Clips played on a whole body. A clip file has no mesh, so the pose Unity finds in it
+        /// is its first frame, and an avatar made from that calls a crouched, leaning stance
+        /// "standing straight". These take their avatar from t_pose.fbx instead: the same rig
+        /// in its rest pose (Tools/ThirdPartyAssets/glb_to_fbx.py writes it).
+        /// </summary>
+        public static bool IsWholeBody(string file) => file.StartsWith("pistol_") || file == "idle_torch";
+
+        private static void ConfigureWholeBody(StringBuilder report)
+        {
+            const string tPosePath = M2MDir + "/t_pose.fbx";
+            var tmi = AssetImporter.GetAtPath(tPosePath) as ModelImporter;
+            if (tmi == null) { report?.AppendLine("WARNING no " + tPosePath + ": whole-body clips keep their own avatars"); return; }
+            if (tmi.animationType != ModelImporterAnimationType.Human)
+            {
+                tmi.animationType = ModelImporterAnimationType.Human;
+                tmi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                tmi.importAnimation = false;
+                tmi.materialImportMode = ModelImporterMaterialImportMode.None;
+                tmi.SaveAndReimport();
+            }
+            Avatar tPose = AssetDatabase.LoadAllAssetsAtPath(tPosePath).OfType<Avatar>().FirstOrDefault();
+            if (tPose == null || !tPose.isValid || !tPose.isHuman) { report?.AppendLine("WARNING t_pose.fbx gave no human avatar"); return; }
+            foreach (string path in AssetDatabase.FindAssets("t:Model", new[] { M2MDir }).Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p))
+            {
+                string file = Path.GetFileNameWithoutExtension(path);
+                if (!IsWholeBody(file)) continue;
+                var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (mi == null || (mi.animationType == ModelImporterAnimationType.Human && mi.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && mi.sourceAvatar == tPose)) continue;
+                mi.animationType = ModelImporterAnimationType.Human;
+                mi.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                mi.sourceAvatar = tPose;
+                mi.importAnimation = true;
+                mi.materialImportMode = ModelImporterMaterialImportMode.None;
+                var clips = mi.defaultClipAnimations;
+                foreach (var c in clips)
+                {
+                    c.name = file;
+                    c.loopTime = file.Contains("_idle") || file.StartsWith("idle_") || file.EndsWith("_walk");
+                    c.lockRootRotation = true;
+                    c.keepOriginalOrientation = true;
+                    c.lockRootHeightY = true;
+                    c.keepOriginalPositionY = true;
+                    c.lockRootPositionXZ = true;
+                    c.keepOriginalPositionXZ = true;
+                }
+                mi.clipAnimations = clips;
+                mi.SaveAndReimport();
+                var clip = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().FirstOrDefault(c => !c.name.StartsWith("__preview__"));
+                report?.AppendLine($"whole-body clip {file}: avatar from t_pose.fbx, {(clip == null ? "NO CLIP" : $"{clip.length:F2}s human={clip.isHumanMotion}")}");
             }
         }
 

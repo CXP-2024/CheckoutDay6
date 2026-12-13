@@ -142,13 +142,17 @@ namespace CheckoutDay6.Editor
             }
         }
 
-        /// <summary>Batch entry: build the Windows player into Builds/NightSlice.</summary>
+        /// <summary>
+        /// Batch entry: build the Windows player into Builds/NightSlice, or into the folder
+        /// given after -ckBuildDir (for when the game in Builds/NightSlice is being played
+        /// and its files cannot be replaced).
+        /// </summary>
         public static void BuildPlayerBatch()
         {
             var opts = new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
-                locationPathName = "Builds/NightSlice/CheckoutDay6.exe",
+                locationPathName = (ArgValue("-ckBuildDir") ?? "Builds/NightSlice") + "/CheckoutDay6.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None
             };
@@ -742,7 +746,7 @@ namespace CheckoutDay6.Editor
             string warningBody =
                 "给下一个来顶班的人：\n\n" +
                 "别信管家说的“提前离职”。我没走成。\n\n" +
-                "夜里别在走廊上跑，穿黑衣服的那个听得见。他开枪之前会先喊话、先瞄准，那一两秒就是你的命——躲到拐角后面去，让他看不见你。\n\n" +
+                "夜里别在走廊上跑，查房的那个护士听得见。她开枪之前会先喊话、先瞄准，那一两秒就是你的命——躲到拐角后面去，让她看不见你。\n\n" +
                 "布草间最里面那排架子，床单底下，我藏了一把档案室的备用钥匙。去看看六号那天的安排，看完你就明白我为什么要跑。\n\n" +
                 "路过 008 的时候蹲下来走。里面的东西听得见脚步。\n\n" +
                 "——还没来得及走的人";
@@ -1222,8 +1226,10 @@ namespace CheckoutDay6.Editor
             vig.smoothness.Override(0.45f);
             var grain = Add<FilmGrain>();
             grain.type.Override(FilmGrainLookup.Thin1);
-            grain.intensity.Override(0.28f);
-            grain.response.Override(0.7f);
+            // Fine and light, and nearly gone in the highlights. GameHUD turns the amount
+            // with the settings stroke and with how hunted the player is.
+            grain.intensity.Override(GameHUD.FilmGrainAtRest);
+            grain.response.Override(0.8f);
             var color = Add<ColorAdjustments>();
             color.postExposure.Override(0.5f);
             color.contrast.Override(10f);
@@ -1692,15 +1698,18 @@ namespace CheckoutDay6.Editor
             return clip;
         }
 
+        /// <summary>The night nurse who does the rounds: Rocketbox's nurse in whites.</summary>
+        private const string PursuerModel = "Medical_Female_01";
+
         private static InspectorAI BuildInspector()
         {
             // Built at the origin facing +Z so the gun can be fitted in world axes, then moved into place.
             var root = new GameObject("Inspector") { layer = 2 };
 
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{AvatarDir}/Police_Male_02/Export/Police_Male_02.fbx");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{AvatarDir}/{PursuerModel}/Export/{PursuerModel}.fbx");
             if (prefab == null)
             {
-                string found = AssetDatabase.FindAssets("Police_Male_02 t:Model").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault();
+                string found = AssetDatabase.FindAssets(PursuerModel + " t:Model").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault();
                 prefab = AssetDatabase.LoadAssetAtPath<GameObject>(found);
                 Report.AppendLine("inspector model resolved to " + found);
             }
@@ -1710,7 +1719,26 @@ namespace CheckoutDay6.Editor
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
             SliceKit.SetLayerRecursive(model, 2);
-            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                smr.updateWhenOffscreen = true;
+                // Whites that have been through the laundry too often. Pure white under a torch
+                // burns out to a flat shape with no folds in it.
+                var mats = smr.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    bool cloth = mats[i].name.ToLowerInvariant().Contains("body");
+                    string matPath = $"{SliceKit.ArtDir}/Materials/Nurse_{mats[i].name}.mat";
+                    AssetDatabase.DeleteAsset(matPath);
+                    var worn = new Material(mats[i]);
+                    worn.SetColor("_BaseColor", cloth ? new Color(0.6f, 0.585f, 0.55f) : new Color(0.8f, 0.78f, 0.76f));
+                    AssetDatabase.CreateAsset(worn, matPath);
+                    mats[i] = worn;
+                    Report.AppendLine($"nurse material {worn.name}: {(cloth ? "uniform and arms, dulled" : "kept close to the original")}");
+                }
+                smr.sharedMaterials = mats;
+            }
 
             var anim = model.GetComponent<Animator>();
             if (anim == null) anim = model.AddComponent<Animator>();
@@ -1718,13 +1746,15 @@ namespace CheckoutDay6.Editor
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             // Locomotion blend tree whose thresholds are the clips' own ground speeds, so feet do not slide.
-            var idle = Clip("static", "m_idle_neutral_01");
-            var walk = Clip("xy", "m_walk_neutral_01");
-            var brisk = Clip("xy", "m_walk_fast_01");
-            var run = Clip("xy", "m_run_neutral_01");
+            var idle = Clip("static", "f_idle_neutral_01");
+            var walk = Clip("xy", "f_walk_neutral_01");
+            // The library has no hurried walk for women: the same walk, played faster.
+            const float briskScale = 1.4f;
+            var brisk = walk;
+            var run = Clip("xy", "f_run_fast_01");
             var look = Clip("static", "m_idle_look_around_01");
             var tryDoor = Clip("static", "m_try_door_inwards");
-            float vWalk = Speed(walk, 1.3f), vBrisk = Speed(brisk, 1.9f), vRun = Speed(run, 4f);
+            float vWalk = Speed(walk, 1.3f), vBrisk = vWalk * briskScale, vRun = Speed(run, 4f);
             if (vBrisk <= vWalk + 0.1f) vBrisk = vWalk + 0.5f;
             if (vRun <= vBrisk + 0.3f) vRun = vBrisk + 1.5f;
             Report.AppendLine($"clip speeds: walk {vWalk:F2}  brisk {vBrisk:F2}  run {vRun:F2} m/s");
@@ -1746,7 +1776,7 @@ namespace CheckoutDay6.Editor
             const float walkScale = 1.2f, runScale = 1.35f;
             var kids = tree.children;
             kids[1].timeScale = walkScale; kids[1].threshold = vWalk * walkScale;
-            kids[2].timeScale = walkScale; kids[2].threshold = vBrisk * walkScale;
+            kids[2].timeScale = walkScale * briskScale; kids[2].threshold = vBrisk * walkScale;
             kids[3].timeScale = runScale; kids[3].threshold = vRun * runScale;
             tree.children = kids;
             vWalk *= walkScale; vBrisk *= walkScale; vRun *= runScale;
@@ -1769,11 +1799,69 @@ namespace CheckoutDay6.Editor
                 moved.duration = 0.2f;
                 moved.AddCondition(AnimatorConditionMode.Greater, 0.25f, "Speed");
             }
+            // Gun handling comes from the library's pistol clips (Mesh2Motion, CC0): the stance
+            // she raises the gun into, and the recoil of a shot out of that stance.
+            var aimClip = ClipLab.LoadClip("pistol_idle_aim");
+            var fireClip = ClipLab.LoadClip("pistol_fire");
+            if (aimClip == null || fireClip == null) Report.AppendLine("MISSING CLIP pistol_idle_aim / pistol_fire (run Tools/ThirdPartyAssets/fetch_third_party.py, then glb_to_fbx.py)");
+            ctrl.AddParameter("Aim", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("Fire", AnimatorControllerParameterType.Trigger);
+            var others = sm.states.Select(s => s.state).ToArray();
+            var aimState = sm.AddState("Aim");
+            aimState.motion = aimClip;
+            var fireState = sm.AddState("Fire");
+            fireState.motion = fireClip;
+            // The clip is two shots in a row; one kick of it, played briskly, is one shot.
+            fireState.speed = 1.5f;
+            foreach (var from in others)
+            {
+                var raise = from.AddTransition(aimState);
+                raise.hasExitTime = false;
+                raise.duration = 0.22f;
+                raise.AddCondition(AnimatorConditionMode.If, 0f, "Aim");
+            }
+            var lower = aimState.AddTransition(loco);
+            lower.hasExitTime = false;
+            lower.duration = 0.3f;
+            lower.AddCondition(AnimatorConditionMode.IfNot, 0f, "Aim");
+            var shoot = aimState.AddTransition(fireState);
+            shoot.hasExitTime = false;
+            shoot.duration = 0.02f;
+            shoot.AddCondition(AnimatorConditionMode.If, 0f, "Fire");
+            var settle = fireState.AddTransition(aimState);
+            settle.hasExitTime = true;
+            settle.exitTime = 0.4f;
+            settle.duration = 0.12f;
+
+            // Whatever the body is doing, the left arm holds the torch out in front (the
+            // support arm of the pistol stance) and the right hand's fingers stay round the grip.
+            AvatarMask Mask(string maskName, params AvatarMaskBodyPart[] on)
+            {
+                var m = new AvatarMask { name = maskName };
+                for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++) m.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+                foreach (var part in on) m.SetHumanoidBodyPartActive(part, true);
+                AssetDatabase.AddObjectToAsset(m, ctrl);
+                return m;
+            }
+            void HoldLayer(string layerName, AvatarMask mask)
+            {
+                var layerSm = new AnimatorStateMachine { name = layerName, hideFlags = HideFlags.HideInHierarchy };
+                AssetDatabase.AddObjectToAsset(layerSm, ctrl);
+                layerSm.AddState("Hold").motion = aimClip;
+                ctrl.AddLayer(new AnimatorControllerLayer { name = layerName, defaultWeight = 1f, avatarMask = mask, stateMachine = layerSm, blendingMode = AnimatorLayerBlendingMode.Override });
+            }
+            HoldLayer("TorchArm", Mask("TorchArm", AvatarMaskBodyPart.LeftArm, AvatarMaskBodyPart.LeftFingers));
+            HoldLayer("GunFingers", Mask("GunFingers", AvatarMaskBodyPart.RightFingers));
             anim.runtimeAnimatorController = ctrl;
 
             var agent = root.AddComponent<NavMeshAgent>();
+            // Sized to the model: the head bone sits at the base of the skull, the eyes a hand above it.
+            var headBone = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            float eyeY = headBone != null ? headBone.position.y + 0.09f : 1.68f;
+            float tall = eyeY + 0.14f;
+            Report.AppendLine($"pursuer: eye height {eyeY:F2} m, stands {tall:F2} m");
             agent.radius = 0.3f;
-            agent.height = 1.85f;
+            agent.height = tall;
             agent.speed = vWalk;
             agent.angularSpeed = 300f;
             agent.acceleration = 14f;
@@ -1784,59 +1872,76 @@ namespace CheckoutDay6.Editor
 
             var body = root.AddComponent<CapsuleCollider>();
             body.radius = 0.28f;
-            body.height = 1.8f;
-            body.center = new Vector3(0f, 0.9f, 0f);
+            body.height = tall;
+            body.center = new Vector3(0f, tall * 0.5f, 0f);
 
-            var eye = Child(root.transform, "Eye", new Vector3(0f, 1.68f, 0.14f));
+            var eye = Child(root.transform, "Eye", new Vector3(0f, eyeY, 0.14f));
 
             var torch = NewLight("Torch", root.transform, Vector3.zero, LightType.Spot, new Color(0.82f, 0.9f, 1f), 45f, 20f, true);
-            torch.transform.localPosition = new Vector3(0.05f, 1.42f, 0.3f);
+            torch.transform.localPosition = new Vector3(0.05f, eyeY - 0.26f, 0.3f);
             torch.transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
             torch.spotAngle = 64f;
             torch.innerSpotAngle = 30f;
             torch.gameObject.layer = 2;
             // A glowing lens, so the player can see where the beam comes from in the dark.
             var lensMat = SliceKit.Emissive("TorchLens", new Color(0.85f, 0.92f, 1f), new Color(7f, 8f, 9f));
-            var lens = SliceKit.Cylinder("Lens", torch.transform, new Vector3(0f, 0f, -0.02f), 0.045f, 0.02f, lensMat);
+            var lens = SliceKit.Cylinder("Lens", torch.transform, new Vector3(0f, 0f, 0.002f), 0.026f, 0.004f, lensMat);
             lens.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             lens.layer = 2;
             lens.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
 
-            // Gun: an empty pivot at the grip (+Z barrel, +Y up) that AimRig drives every frame.
+            // The torch she carries: the same hand torch the player has, held in the left palm.
+            // Its model is fitted here in world axes (+Z = lens), grip at the origin of its holder.
+            var torchModel = Child(root.transform, "TorchModel", Vector3.zero);
+            var torchBody = SliceKit.Prop("small_plastic_torch", torchModel, Vector3.zero, 0f, 1f, false);
+            float lensAhead = FitTorch(torchBody.transform);
+            SliceKit.SetLayerRecursive(torchModel.gameObject, 2);
+            foreach (var r in torchModel.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+
+            // Gun: an empty pivot at the grip (+Z barrel, +Y up), fitted in world axes and then
+            // handed to the right hand in the pose the library aims in.
             var gunPivot = Child(root.transform, "GunPivot", new Vector3(0.3f, 1.0f, 0.2f));
             var gun = SliceKit.Prop("service_pistol", gunPivot, Vector3.zero, 0f, 1f, false, "_a");
             DescribeHierarchy(gun, "pistol");
             OrientGun(gun.transform);
             SliceKit.SetLayerRecursive(gunPivot.gameObject, 2);
             var muzzle = Child(gunPivot, "Muzzle", new Vector3(0f, 0.07f, 0.18f));
-            var flash = NewLight("MuzzleFlash", muzzle, Vector3.zero, LightType.Point, new Color(1f, 0.82f, 0.5f), 40f, 9f, false);
+            var port = Child(gunPivot, "EjectionPort", new Vector3(0.012f, 0.085f, 0.06f));
+            // Cases leave to the right, a little up and back.
+            port.localRotation = Quaternion.LookRotation(new Vector3(1f, 0.55f, -0.3f).normalized);
+            // Bright enough to throw the corridor into relief for an instant, not to bleach it.
+            var flash = NewLight("MuzzleFlash", muzzle, Vector3.zero, LightType.Point, new Color(1f, 0.8f, 0.5f), 7f, 7f, false);
             flash.transform.localPosition = Vector3.zero;
             flash.enabled = false;
-
-            var laserGo = new GameObject("Laser") { layer = 2 };
-            laserGo.transform.SetParent(root.transform, false);
-            var laser = laserGo.AddComponent<LineRenderer>();
-            laser.positionCount = 2;
-            laser.useWorldSpace = true;
-            laser.widthMultiplier = 0.006f;
-            laser.sharedMaterial = SliceKit.Unlit("Laser", new Color(3f, 0.5f, 0.3f));
-            laser.shadowCastingMode = ShadowCastingMode.Off;
-            laser.receiveShadows = false;
-            laser.enabled = false;
 
             var rig = root.AddComponent<AimRig>();
             rig.Anim = anim;
             rig.GunPivot = gunPivot;
             rig.Muzzle = muzzle;
-            var hand = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
-            var knuckle = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal) : null;
-            if (hand == null) hand = FindDeep(model.transform, "R Hand");
-            if (knuckle == null) knuckle = FindDeep(model.transform, "R Finger2");
-            Report.AppendLine($"hand bone: {(hand != null ? hand.name : "none")}, knuckle: {(knuckle != null ? knuckle.name : "none")}");
-            if (hand != null && knuckle != null)
-                rig.GripLocal = hand.InverseTransformPoint(Vector3.Lerp(hand.position, knuckle.position, 0.8f));
+            rig.Torch = torch;
+            rig.TorchModel = torchModel;
+            rig.LensAhead = lensAhead;
+            Transform rHand = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null, rKnuckle = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal) : null;
+            Transform lHand = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.LeftHand) : null, lKnuckle = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.LeftMiddleProximal) : null;
+            if (rHand != null && rKnuckle != null && lHand != null && lKnuckle != null && aimClip != null)
+            {
+                // In the T-pose the model stands in, both palms face the floor: "into the palm" is down.
+                var gunGrip = Child(rHand, "GunGrip", Vector3.zero);
+                gunGrip.position = Vector3.Lerp(rHand.position, rKnuckle.position, 0.72f) + Vector3.down * 0.022f;
+                var torchGrip = Child(lHand, "TorchGrip", Vector3.zero);
+                torchGrip.position = Vector3.Lerp(lHand.position, lKnuckle.position, 0.62f) + Vector3.down * 0.034f;
+                rig.TorchGrip = torchGrip;
+                // In the library's stance the gun points where the body faces. Put it in the hand like that.
+                aimClip.SampleAnimation(model, 0f);
+                gunPivot.SetParent(rHand, true);
+                gunPivot.SetPositionAndRotation(gunGrip.position, Quaternion.LookRotation(root.transform.forward, Vector3.up));
+                Vector3 fore = (rHand.position - anim.GetBoneTransform(HumanBodyBones.RightLowerArm).position).normalized;
+                Report.AppendLine($"gun in hand: grip {gunPivot.position.x:F2},{gunPivot.position.y:F2},{gunPivot.position.z:F2}, barrel {Vector3.Angle(fore, root.transform.forward):F0} degrees off the forearm; torch grip {torchGrip.position.x:F2},{torchGrip.position.y:F2},{torchGrip.position.z:F2}, hands {(torchGrip.position - gunPivot.position).magnitude * 100f:F0} cm apart");
+                // Saved standing, not in the T-pose: the Animator takes over at run time.
+                if (idle != null) idle.SampleAnimation(model, 0f);
+            }
             else
-                Report.AppendLine("WARNING no hand bones on the inspector model (isHuman=" + anim.isHuman + ")");
+                Report.AppendLine("WARNING no hand bones or no pistol clips for the night nurse (isHuman=" + anim.isHuman + ")");
 
             var patrol = new GameObject("PatrolPoints").transform;
             patrol.SetParent(_marks, false);
@@ -1864,22 +1969,45 @@ namespace CheckoutDay6.Editor
                 qr.receiveShadows = false;
                 return q;
             }
-            var flashQuad = Sprite("FlashSprite", muzzle, SliceFx.SpriteMaterial("MuzzleFlashSprite", SliceFx.FlashTexture(), new Color(5f, 3.6f, 1.8f, 1f), true), 0.2f);
-            flashQuad.transform.localPosition = new Vector3(0f, 0f, 0.05f);
-            fx.Flash = flashQuad.GetComponent<MeshRenderer>();
-            fx.Smoke = SliceFx.Burst("GunSmoke", muzzle, SliceFx.SpriteMaterial("GunSmoke", puff, new Color(0.7f, 0.7f, 0.72f, 0.3f), false), 1.1f, 1.3f, 0.09f, 3.4f, 12f, Color.white, -0.04f, true);
-            fx.Dust = SliceFx.Burst("ImpactDust", root.transform, SliceFx.SpriteMaterial("PlasterDust", puff, new Color(0.78f, 0.75f, 0.68f, 0.5f), false), 0.9f, 2.4f, 0.08f, 3.6f, 36f, Color.white, 0.3f, true);
-            var tracerGo = new GameObject("Tracer") { layer = 2 };
-            tracerGo.transform.SetParent(root.transform, false);
-            var tracer = tracerGo.AddComponent<LineRenderer>();
-            tracer.positionCount = 2;
-            tracer.useWorldSpace = true;
-            tracer.widthMultiplier = 0.012f;
-            tracer.sharedMaterial = SliceKit.Unlit("Tracer", new Color(4f, 3.2f, 1.6f));
-            tracer.shadowCastingMode = ShadowCastingMode.Off;
-            tracer.receiveShadows = false;
-            tracer.enabled = false;
-            fx.Tracer = tracer;
+            // Painted sprites (Kenney's Particle Pack, CC0) in place of shapes drawn by formula.
+            Texture2D Fx(string sprite)
+            {
+                var t = SliceFx.KenneyTexture(sprite);
+                if (t == null) Report.AppendLine("MISSING FX SPRITE " + sprite);
+                return t ?? puff;
+            }
+            fx.SideShapes = new[] { Fx("muzzle_01"), Fx("muzzle_02"), Fx("muzzle_03"), Fx("muzzle_04"), Fx("muzzle_05") };
+            fx.FrontShapes = new[] { Fx("scorch_01"), Fx("scorch_02") };
+            var flameMat = SliceFx.SpriteMaterial("MuzzleFlashSprite", fx.SideShapes[0], new Color(7f, 4.2f, 1.7f, 1f), true);
+            // The flame in the sprites rises from the bottom edge: laid along the barrel, its
+            // root sits at the muzzle. Two planes at right angles, so it has a shape from any side.
+            const float flameLength = 0.3f, flameWidth = 0.19f;
+            var sides = new List<Renderer>();
+            foreach (float roll in new[] { 0f, 90f })
+            {
+                var side = Sprite("FlashSide" + roll, muzzle, flameMat, 1f);
+                side.transform.localScale = new Vector3(flameWidth, flameLength, 1f);
+                side.transform.localRotation = Quaternion.Euler(0f, 0f, roll) * Quaternion.Euler(90f, 0f, 0f);
+                side.transform.localPosition = new Vector3(0f, 0f, flameLength * 0.36f);
+                sides.Add(side.GetComponent<MeshRenderer>());
+            }
+            fx.FlashSides = sides.ToArray();
+            // And across the barrel: what the flame is to whoever the gun is pointed at.
+            var front = Sprite("FlashFront", muzzle, SliceFx.SpriteMaterial("MuzzleFlashFront", fx.FrontShapes[0], new Color(6f, 3.8f, 1.6f, 1f), true), 0.21f);
+            front.transform.localPosition = new Vector3(0f, 0f, 0.03f);
+            fx.FlashFront = front.GetComponent<MeshRenderer>();
+
+            fx.Smoke = SliceFx.Burst("GunSmoke", muzzle, SliceFx.SpriteMaterial("GunSmoke", Fx("smoke_04"), new Color(0.74f, 0.74f, 0.77f, 0.2f), false), 1.7f, 1.2f, 0.1f, 4.2f, 13f, Color.white, -0.05f, true);
+            // Burning powder: a few bright grains that outrun the flame and are gone in a blink.
+            fx.Sparks = SliceFx.Burst("GunSparks", muzzle, SliceFx.SpriteMaterial("GunSpark", Fx("circle_05"), new Color(9f, 5f, 1.6f, 1f), true), 0.17f, 11f, 0.014f, 0.4f, 15f, Color.white, 0.5f, true);
+            var sparkRend = fx.Sparks.GetComponent<ParticleSystemRenderer>();
+            sparkRend.renderMode = ParticleSystemRenderMode.Stretch;
+            sparkRend.velocityScale = 0.035f;
+            sparkRend.lengthScale = 1.2f;
+            fx.Casing = SliceFx.Casing("SpentCase", port, 1);
+            fx.Dust = SliceFx.Burst("ImpactDust", root.transform, SliceFx.SpriteMaterial("PlasterDust", Fx("smoke_01"), new Color(0.78f, 0.75f, 0.68f, 0.42f), false), 1.0f, 2.2f, 0.09f, 3.8f, 34f, Color.white, 0.25f, true);
+            // Chips of plaster thrown back out of the hole.
+            fx.Chips = SliceFx.Burst("ImpactChips", root.transform, SliceFx.SpriteMaterial("PlasterChips", Fx("dirt_02"), new Color(0.82f, 0.79f, 0.72f, 0.95f), false), 0.75f, 3.6f, 0.06f, 0.9f, 48f, Color.white, 1.5f, true);
             var holeMat = SliceFx.SpriteMaterial("BulletHoleSprite", SliceFx.HoleTexture(), Color.white, false);
             var holes = new List<Transform>();
             for (int i = 0; i < 10; i++) holes.Add(Sprite("BulletHole", root.transform, holeMat, 0.075f).transform);
@@ -1893,7 +2021,6 @@ namespace CheckoutDay6.Editor
             ai.Eye = eye;
             ai.Torch = torch;
             ai.MuzzleLight = flash;
-            ai.Laser = laser;
             ai.PatrolPoints = patrolPoints.ToArray();
             ai.PatrolSpeed = vWalk;
             ai.InvestigateSpeed = vBrisk;
@@ -1902,6 +2029,45 @@ namespace CheckoutDay6.Editor
             root.transform.position = new Vector3(6.1f, 0f, 4.1f);
             root.transform.rotation = Quaternion.Euler(0f, 270f, 0f);
             return ai;
+        }
+
+        /// <summary>
+        /// Turns the hand torch under its holder so the lens looks along +Z, makes it a hand's
+        /// size and puts the part the fingers close round at the holder's origin. Returns how
+        /// far ahead of that the lens is.
+        /// </summary>
+        private static float FitTorch(Transform torch)
+        {
+            Bounds b = SliceKit.WorldBounds(torch.gameObject);
+            Vector3 axis = b.size.x >= b.size.y && b.size.x >= b.size.z ? Vector3.right : (b.size.y >= b.size.z ? Vector3.up : Vector3.forward);
+            torch.rotation = Quaternion.FromToRotation(axis, Vector3.forward) * torch.rotation;
+            // The head of this torch is its fat end. Find which end that is from the vertices.
+            var pts = new List<Vector3>();
+            foreach (var mf in torch.GetComponentsInChildren<MeshFilter>())
+                if (mf.sharedMesh != null)
+                    foreach (var v in mf.sharedMesh.vertices) pts.Add(mf.transform.TransformPoint(v));
+            b = SliceKit.WorldBounds(torch.gameObject);
+            float Fat(float from, float to)
+            {
+                float sum = 0f;
+                int n = 0;
+                foreach (var p in pts)
+                {
+                    float along = Mathf.InverseLerp(b.min.z, b.max.z, p.z);
+                    if (along < from || along > to) continue;
+                    sum += new Vector2(p.x - b.center.x, p.y - b.center.y).magnitude;
+                    n++;
+                }
+                return n == 0 ? 0f : sum / n;
+            }
+            if (Fat(0f, 0.18f) > Fat(0.82f, 1f)) torch.RotateAround(b.center, Vector3.up, 180f);
+            torch.localScale *= 0.16f / Mathf.Max(0.01f, b.size.z);
+            b = SliceKit.WorldBounds(torch.gameObject);
+            Vector3 grip = new Vector3(b.center.x, b.center.y, Mathf.Lerp(b.min.z, b.max.z, 0.4f));
+            torch.position += torch.parent.position - grip;
+            b = SliceKit.WorldBounds(torch.gameObject);
+            Report.AppendLine($"nurse torch: {b.size.x:F3} x {b.size.y:F3} x {b.size.z:F3}, lens {b.max.z - torch.parent.position.z:F3} ahead of the grip");
+            return b.max.z - torch.parent.position.z;
         }
 
         private static Transform FindDeep(Transform root, string nameEndsWith)
@@ -1982,12 +2148,14 @@ namespace CheckoutDay6.Editor
             hud.KeyIcon = UiTexture("CodexPack/icon_key_008.png", false);
             hud.Bandage = UiTexture("CodexPack/icon_bandage.png", false);
             hud.Seal = UiTexture("seal_small.png", false);
-            hud.Grain = UiTexture("grain.png", true);
             hud.Fog = UiTexture("fog.png", false);
 
             hud.InkShader = Shader.Find("CheckoutDay6/UIInk");
-            hud.GrainShader = Shader.Find("CheckoutDay6/UIGrain");
-            if (hud.InkShader == null || hud.GrainShader == null) Report.AppendLine("MISSING UI SHADER");
+            if (hud.InkShader == null) Report.AppendLine("MISSING UI SHADER");
+
+            var look = GameObject.Find("PostProcessing");
+            hud.LookVolume = look != null ? look.GetComponent<Volume>() : null;
+            if (hud.LookVolume == null) Report.AppendLine("MISSING LOOK VOLUME");
 
             // Being seen: the edges close in and redden, colours part, the picture pinches.
             var danger = NewProfile("NightSlice_DangerLens");
@@ -2000,7 +2168,6 @@ namespace CheckoutDay6.Editor
             var drained = AddTo<ColorAdjustments>(danger);
             drained.saturation.Override(-44f);
             drained.contrast.Override(22f);
-            AddTo<FilmGrain>(danger).intensity.Override(0.6f);
             EditorUtility.SetDirty(danger);
             hud.DangerVolume = LensVolume("DangerLens", parent, danger, 20f);
 
@@ -2137,6 +2304,19 @@ namespace CheckoutDay6.Editor
             a.DoorRattle = Clip(props + "cant_open.wav");
             a.Unlock = Clip(props + "lock.wav");
             a.DrawerSlam = Clip(props + "drawer_close.wav");
+
+            // The interface: cut from the recordings above by Tools/UiAudio/make_ui_audio.py.
+            AudioClip Ui(string file)
+            {
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Art/Audio/UI/" + file);
+                if (clip == null) Report.AppendLine("MISSING AUDIO " + file + " (run Tools/UiAudio/make_ui_audio.py)");
+                return clip;
+            }
+            a.MenuTick = Ui("menu_tick.wav");
+            a.MenuConfirm = Ui("menu_confirm.wav");
+            a.MenuLatch = Ui("menu_latch.wav");
+            a.PaperOut = Ui("paper_out.wav");
+            a.PaperFlick = Ui("paper_flick.wav");
             a.FloorCreaks = Clips(cc0 + "/doors_and_props", "floor_creak1.wav", "floor_creak2.wav", "floor_creak3.wav");
 
             a.Gunshots = Clips(cc0 + "/gun", "pistol_shot_1.wav", "pistol_shot_2.wav", "pistol_shot_3.wav");

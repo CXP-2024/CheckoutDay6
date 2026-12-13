@@ -475,6 +475,100 @@ namespace CheckoutDay6.Editor
         }
 
         /// <summary>A hot core with a few uneven spikes: the gas that leaves the barrel with the bullet.</summary>
+        /// <summary>
+        /// A sprite from Kenney's Particle Pack (CC0), under Assets/Art/FX/Kenney. They are
+        /// white on black with no alpha of their own: the brightness is read as the alpha, so
+        /// the same sprite serves a flame that is added and smoke that is blended.
+        /// </summary>
+        public static Texture2D KenneyTexture(string name)
+        {
+            string path = $"Assets/Art/FX/Kenney/{name}.png";
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null) return null;
+            if (ti.alphaSource != TextureImporterAlphaSource.FromGrayScale || !ti.alphaIsTransparency || ti.wrapMode != TextureWrapMode.Clamp)
+            {
+                ti.textureType = TextureImporterType.Default;
+                ti.alphaSource = TextureImporterAlphaSource.FromGrayScale;
+                ti.alphaIsTransparency = true;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.mipmapEnabled = true;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>
+        /// One spent pistol case at a time: a brass cylinder thrown out of the port, spinning,
+        /// that falls, bounces off whatever <paramref name="world"/> names and lies there a while.
+        /// </summary>
+        public static ParticleSystem Casing(string name, Transform port, LayerMask world)
+        {
+            string path = $"{SliceKit.ArtDir}/Materials/{name}.mat";
+            var brass = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (brass == null)
+            {
+                brass = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(brass, path);
+            }
+            brass.SetColor("_BaseColor", new Color(0.83f, 0.62f, 0.27f));
+            brass.SetFloat("_Metallic", 0.9f);
+            brass.SetFloat("_Smoothness", 0.62f);
+            brass.enableInstancing = true;
+            EditorUtility.SetDirty(brass);
+
+            var go = new GameObject(name) { layer = 2 };
+            go.transform.SetParent(port, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.startLifetime = 7f;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.7f, 2.5f);
+            // Unity's cylinder is 1 across and 2 tall: a 9 x 19 mm case.
+            main.startSize3D = true;
+            main.startSizeX = 0.009f;
+            main.startSizeY = 0.0095f;
+            main.startSizeZ = 0.009f;
+            main.startRotation3D = true;
+            main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.gravityModifier = 1f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 12;
+            var emission = ps.emission;
+            emission.enabled = false;
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 9f;
+            shape.radius = 0.002f;
+            var spin = ps.rotationOverLifetime;
+            spin.enabled = true;
+            spin.separateAxes = true;
+            spin.x = new ParticleSystem.MinMaxCurve(6f, 14f);
+            spin.y = new ParticleSystem.MinMaxCurve(-3f, 3f);
+            spin.z = new ParticleSystem.MinMaxCurve(-9f, 9f);
+            var hit = ps.collision;
+            hit.enabled = true;
+            hit.type = ParticleSystemCollisionType.World;
+            hit.mode = ParticleSystemCollisionMode.Collision3D;
+            hit.collidesWith = world;
+            hit.bounce = 0.32f;
+            hit.dampen = 0.45f;
+            hit.lifetimeLoss = 0f;
+            hit.radiusScale = 1f;
+            hit.quality = ParticleSystemCollisionQuality.High;
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            rend.renderMode = ParticleSystemRenderMode.Mesh;
+            rend.mesh = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
+            rend.sharedMaterial = brass;
+            rend.alignment = ParticleSystemRenderSpace.World;
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            return ps;
+        }
+
         public static Texture2D FlashTexture() => SaveTexture("MuzzleFlash", 128, (x, y) =>
         {
             float r = Mathf.Sqrt(x * x + y * y);

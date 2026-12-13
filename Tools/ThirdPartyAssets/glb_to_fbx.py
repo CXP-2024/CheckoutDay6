@@ -8,6 +8,11 @@ fetch_third_party.py has put the GLB files in Assets/ThirdParty/Mesh2Motion/Sour
 Every clip file carries the same 66-bone rig in a T-pose and one action. One FBX per clip
 (armature and baked animation, no mesh) is written next to the Source~ folder, hyphens in
 the name turned into underscores. Existing FBX files are left alone.
+
+A clip's FBX has no mesh, so the pose Unity finds in it is the clip's first frame, not the
+T-pose. t_pose.fbx is the same rig standing in its rest pose with no animation: clips that
+are played on a whole body (the pistol clips) take their Humanoid avatar from it, so that a
+stance keeps its lean and its feet.
 """
 import os
 import sys
@@ -82,6 +87,34 @@ def convert(name):
     print("wrote", out, os.path.getsize(out))
 
 
+def export_t_pose():
+    out = os.path.join(ROOT, "t_pose.fbx")
+    if os.path.exists(out):
+        print("skip", out)
+        return
+    clear()
+    arms = load("skeleton")
+    if not arms:
+        print("NO ARMATURE in skeleton")
+        return
+    arm = arms[0]
+    arm.animation_data_clear()
+    arm.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action="DESELECT")
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.export_scene.fbx(
+        filepath=out,
+        use_selection=True,
+        object_types={"ARMATURE"},
+        add_leaf_bones=False,
+        bake_anim=False,
+        apply_scale_options="FBX_SCALE_ALL",
+    )
+    print("wrote", out, os.path.getsize(out))
+
+
 def main():
     names = sorted(f[:-4] for f in os.listdir(SRC) if f.endswith(".glb"))
     if INSPECT:
@@ -89,6 +122,7 @@ def main():
             if n in names:
                 describe(n)
         return
+    export_t_pose()
     for n in names:
         if n == "skeleton":
             continue

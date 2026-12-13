@@ -4,7 +4,7 @@ namespace CheckoutDay6
 {
     /// <summary>
     /// The three things a player may want to turn: how fast the view follows the mouse,
-    /// how loud the building is, how much film grain lies over the picture. Each is kept
+    /// how loud the building is, how much film grain the lens puts on the room (none at all at nought). Each is kept
     /// as 0..1 (the pause page draws it as a brush stroke that long) and remembered
     /// between runs.
     /// </summary>
@@ -12,6 +12,9 @@ namespace CheckoutDay6
     {
         private static float _look = 0.5f, _volume = 0.8f, _grain = 0.5f;
         private static bool _loaded;
+
+        /// <summary>The self-test turns the strokes to photograph them; that must not become the player's settings.</summary>
+        public static bool ReadOnly;
 
         public static float Look
         {
@@ -48,6 +51,7 @@ namespace CheckoutDay6
 
         public static void Save()
         {
+            if (ReadOnly) return;
             PlayerPrefs.SetFloat("ck.look", _look);
             PlayerPrefs.SetFloat("ck.volume", _volume);
             PlayerPrefs.SetFloat("ck.grain", _grain);
