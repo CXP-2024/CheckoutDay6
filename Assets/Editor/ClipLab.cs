@@ -90,7 +90,27 @@ namespace CheckoutDay6.Editor
         /// "standing straight". These take their avatar from t_pose.fbx instead: the same rig
         /// in its rest pose (Tools/ThirdPartyAssets/glb_to_fbx.py writes it).
         /// </summary>
-        public static bool IsWholeBody(string file) => file.StartsWith("pistol_") || file == "idle_torch";
+        public static bool IsWholeBody(string file) => file != "t_pose" && !HandOnly.Contains(file);
+
+        /// <summary>
+        /// The first clips taken from this library, used only for the path a hand travels
+        /// (BakeReach). They keep the avatars they were measured with; every clip added since
+        /// is played on a whole body.
+        /// </summary>
+        private static readonly HashSet<string> HandOnly = new HashSet<string>
+        {
+            "chest_open", "consume", "crouch_idle", "hit_chest", "hit_head", "hit_knockback", "idle_lantern",
+            "interact", "kneel", "knock", "laytoidle", "open_door", "pick_up", "pickup_table", "push",
+            "rest_pose", "sitting_writing", "sleeping", "texting_walk", "walk_cautious", "weapon_draw",
+        };
+
+        /// <summary>Clips that go round and round: standing, sitting, moving along, shaking.</summary>
+        private static bool Loops(string file)
+        {
+            foreach (string word in new[] { "idle", "walk", "run", "crawl", "shiver", "crying", "hunched", "hammering", "climb", "kneeling" })
+                if (file.Contains(word)) return true;
+            return false;
+        }
 
         private static void ConfigureWholeBody(StringBuilder report)
         {
@@ -122,7 +142,7 @@ namespace CheckoutDay6.Editor
                 foreach (var c in clips)
                 {
                     c.name = file;
-                    c.loopTime = file.Contains("_idle") || file.StartsWith("idle_") || file.EndsWith("_walk");
+                    c.loopTime = Loops(file);
                     c.lockRootRotation = true;
                     c.keepOriginalOrientation = true;
                     c.lockRootHeightY = true;

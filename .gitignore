@@ -24,5 +24,9 @@
 /Assets/ThirdParty/**/*.png
 /Assets/ThirdParty/**/*.jpg
 /Assets/ThirdParty/**/*.exr
+/Assets/ThirdParty/**/*.hdr
+# Source material not wired into the game yet (see staging_manifest.json).
+/Assets/ThirdParty/**/Source~/
+/Assets/ThirdParty/Props.meta
 /Assets/ThirdParty/**/*.otf
 /Assets/ThirdParty/**/*.ttf

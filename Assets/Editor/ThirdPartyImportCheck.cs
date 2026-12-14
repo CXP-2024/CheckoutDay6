@@ -86,6 +86,10 @@ namespace CheckoutDay6.Editor
 
             // 2. Animations: Humanoid clips that borrow a character's avatar (same Biped skeleton).
             if (!AssetDatabase.IsValidFolder(AnimRoot)) return;
+            // Only clips that have no settings yet are touched (each clip file carries its own
+            // Biped skeleton and defines its own avatar). Running this over clips that are
+            // already set up would rewrite the import settings of every one of them.
+            ClipLab.ConfigureNew(report);
             Avatar male = FirstAvatar(n => !n.Contains("Female"));
             Avatar female = FirstAvatar(n => n.Contains("Female")) ?? male;
             foreach (string path in FindModels(AnimRoot))
@@ -93,26 +97,6 @@ namespace CheckoutDay6.Editor
                 string file = Path.GetFileNameWithoutExtension(path);
                 Avatar src = file.StartsWith("f_") ? female : male;
                 var mi = (ModelImporter)AssetImporter.GetAtPath(path);
-                mi.animationType = ModelImporterAnimationType.Human;
-                // Each clip file carries its own Biped skeleton, so let it define its own avatar:
-                // copying a character's avatar fails on bone-length differences.
-                mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-                mi.sourceAvatar = null;
-                mi.importAnimation = true;
-                mi.materialImportMode = ModelImporterMaterialImportMode.None;
-                var clips = mi.defaultClipAnimations;
-                foreach (var c in clips)
-                {
-                    c.name = file;
-                    c.loopTime = !(file.Contains("_start") || file.Contains("_stop") || file.Contains("_to_"));
-                    c.lockRootRotation = true;
-                    c.keepOriginalOrientation = true;
-                    c.lockRootHeightY = true;
-                    c.keepOriginalPositionY = true;
-                    c.lockRootPositionXZ = false;
-                }
-                mi.clipAnimations = clips;
-                mi.SaveAndReimport();
 
                 Avatar own = LoadAvatar(path);
                 string rig = own == null ? "avatar=NONE" : $"avatar valid={own.isValid} human={own.isHuman}";
