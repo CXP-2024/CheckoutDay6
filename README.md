@@ -88,11 +88,13 @@ Assets/
 │  └─ Dev/    DevAutoTest（第四夜自测） DevStoryTest（第五日、第五夜自测）
 ├─ Art/Audio/Story/              # 由 Tools/StoryAudio 裁剪出的音效
 ├─ Art/Characters/               # 由 Tools/CharacterArt 改出的感染者面部贴图
+├─ Art/Props/                    # 由 Tools/PropArt 生成的自制道具：模型和烘焙贴图
 ├─ Art/NightSlice/               # 生成的材质、网格、NavMesh、后处理配置、动画控制器
 └─ ThirdParty/                   # 第三方素材（本体不进 git）
 Tools/
 ├─ run_selftest.ps1              # 重建场景 + 打包 + 自测
 ├─ ThirdPartyAssets/             # 素材清单与恢复脚本
+├─ PropArt/                      # 自制道具（冷柜、灯具、餐具、窗帘、床品等）的 Blender 建模与烘焙脚本
 └─ LegacyPrototype/              # 上一版原型的流程代码和场景，仅留作参考，不参与编译
 ```
 
@@ -103,6 +105,8 @@ powershell -File Tools\run_selftest.ps1
 ```
 
 会重新生成场景、打包，再让游戏自己跑一遍：NavMesh 是否加载、巡逻、隔墙听觉、008 房、被发现到开枪、瞄准不被打断、断视线躲枪、搜索后放弃、躲藏点检查、死亡重开、宿舍内是否安全、准星提示、整条目标线；然后接着玩第五日（对话、送餐、拆灯、擦渍、走楼梯、清点、从硬盘读档还原）和第五夜（遇见、砸门、手电、扑咬、护士与感染者互斗、停电与修复、撬门、死亡后还原）。结果写在 `Temp/SelfTest/autotest.txt`，同时存一组截图。测试窗口在屏幕外运行，静音，不接收键鼠输入。改了便签或目标文字，另用 `-ckStory slips` 把每个阶段的便签各截一张，并检查有没有字写出纸外。
+
+改自制道具：`blender -b --factory-startup -P Tools/PropArt/make_props.py -- cold_cabinet`（可写多组名字，不写就全部重做），磨损贴图、灯罩和员工证用 `python Tools/PropArt/make_surfaces.py`，然后重新生成场景。
 
 只想跑其中一段，给游戏加参数 `-ckStory day`、`night`、`pry` 或 `shots`（`shots` 只截各场景的图）。自测用自己的存档文件，不会动玩家的存档。
 

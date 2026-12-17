@@ -58,7 +58,7 @@ namespace CheckoutDay6.Editor
         {
             string key = $"{size.x:F3}_{size.y:F3}_{size.z:F3}_{split}";
             if (MeshCache.TryGetValue(key, out var cached)) return cached;
-            var m = BuildBox(size, split, Vector3.zero);
+            var m = split ? BuildBox(size, true, Vector3.zero) : BuildSoftBox(size);
             m.name = "Box_" + key;
             MeshCache[key] = m;
             NewMeshes.Add(m);
@@ -72,6 +72,85 @@ namespace CheckoutDay6.Editor
             m.name = $"Slab_{worldCenter.x:F2}_{worldCenter.y:F2}_{worldCenter.z:F2}";
             NewMeshes.Add(m);
             return m;
+        }
+
+        /// <summary>
+        /// The same box with its edges taken off. Nothing planed, cast or folded has a perfectly
+        /// sharp corner; a few millimetres of slope is what catches the light and says "solid".
+        /// </summary>
+        private static Mesh BuildSoftBox(Vector3 s)
+        {
+            float c = Mathf.Min(0.005f, Mathf.Min(s.x, Mathf.Min(s.y, s.z)) * 0.2f);
+            if (c < 0.0008f) return BuildBox(s, false, Vector3.zero);
+            Vector3 h = s * 0.5f;
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            var axes = new[] { Vector3.right, Vector3.up, Vector3.forward };
+
+            // Outline in order round the face; every corner brings the normal of the face it belongs to.
+            // The UV axes are BuildBox's, so that grain and weave run the way they did.
+            void Poly(Vector3 facing, Vector3 n, params (Vector3 p, Vector3 n)[] ring)
+            {
+                Vector3 u = n.z > 0.5f ? Vector3.left : n.x > 0.5f ? Vector3.forward : n.x < -0.5f ? Vector3.back : Vector3.right;
+                Vector3 v = n.y > 0.5f ? Vector3.forward : n.y < -0.5f ? Vector3.back : Vector3.up;
+                int i0 = verts.Count;
+                foreach (var (p, m) in ring)
+                {
+                    verts.Add(p);
+                    normals.Add(m);
+                    uvs.Add(new Vector2(Vector3.Dot(p, u), Vector3.Dot(p, v)));
+                }
+                bool flip = Vector3.Dot(Vector3.Cross(ring[1].p - ring[0].p, ring[2].p - ring[0].p), facing) < 0f;
+                for (int i = 1; i + 1 < ring.Length; i++)
+                {
+                    tris.Add(i0);
+                    tris.Add(i0 + (flip ? i + 1 : i));
+                    tris.Add(i0 + (flip ? i : i + 1));
+                }
+            }
+
+            // The corner nearest to the three signs, on the face whose axis is a.
+            Vector3 On(int a, Vector3 sign)
+            {
+                Vector3 p = Vector3.Scale(h, sign);
+                for (int i = 0; i < 3; i++) if (i != a) p -= axes[i] * (sign[i] * c);
+                return p;
+            }
+
+            for (int a = 0; a < 3; a++)
+            {
+                int b = (a + 1) % 3, d = (a + 2) % 3;
+                foreach (float s0 in new[] { -1f, 1f })
+                {
+                    Vector3 n = axes[a] * s0;
+                    Vector3 S(float sb, float sd) => n + axes[b] * sb + axes[d] * sd;
+                    Poly(n, n, (On(a, S(-1, -1)), n), (On(a, S(1, -1)), n), (On(a, S(1, 1)), n), (On(a, S(-1, 1)), n));
+                    // The edge this face shares with the next axis's two faces.
+                    foreach (float s1 in new[] { -1f, 1f })
+                    {
+                        Vector3 m = axes[b] * s1;
+                        Poly(n + m, n, (On(a, S(s1, -1)), n), (On(a, S(s1, 1)), n), (On(b, S(s1, 1)), m), (On(b, S(s1, -1)), m));
+                    }
+                }
+            }
+            foreach (float x in new[] { -1f, 1f })
+                foreach (float y in new[] { -1f, 1f })
+                    foreach (float z in new[] { -1f, 1f })
+                    {
+                        var sign = new Vector3(x, y, z);
+                        Poly(sign, Vector3.right * x, (On(0, sign), Vector3.right * x), (On(1, sign), Vector3.up * y), (On(2, sign), Vector3.forward * z));
+                    }
+
+            var mesh = new Mesh();
+            mesh.SetVertices(verts);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            mesh.RecalculateTangents();
+            return mesh;
         }
 
         private static Mesh BuildBox(Vector3 s, bool split, Vector3 uvWorldOffset)
@@ -213,7 +292,11 @@ namespace CheckoutDay6.Editor
             var m = GetOrCreate(name);
             m.SetTexture("_BaseMap", null);
             m.SetTexture("_BumpMap", null);
-            m.DisableKeyword("_NORMALMAP");
+            // A material kept from an earlier build may have had maps.
+            m.SetTexture("_MetallicGlossMap", null);
+            m.SetTexture("_OcclusionMap", null);
+            foreach (string k in new[] { "_NORMALMAP", "_METALLICSPECGLOSSMAP", "_OCCLUSIONMAP" }) m.DisableKeyword(k);
+            m.SetTextureScale("_BaseMap", Vector2.one);
             m.SetColor("_BaseColor", color);
             m.SetFloat("_Smoothness", smoothness);
             m.SetFloat("_Metallic", metallic);

@@ -561,12 +561,55 @@ namespace CheckoutDay6.Editor
             View("D5_22_Lift", 4.6f, Below, 0.4f, 90f, 8f);
             View("D5_23_Guests", 10.9f, 0f, -3.6f, 178f, 14f);
             View("D5_24_Badge", 5.3f, 0f, 4.2f, 0f, 62f);
+            BuildCloseViews();
+        }
+
+        /// <summary>A close look at one thing: for judging how it is made, not for playing from.</summary>
+        private static void Close(string name, Vector3 from, Vector3 at)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(_views, false);
+            t.position = from;
+            t.rotation = Quaternion.LookRotation(at - from);
+        }
+
+        /// <summary>Everything made here rather than scanned, from as near as a player gets.</summary>
+        private static void BuildCloseViews()
+        {
+            Close("PN5_01_Cabinet", new Vector3(8.35f, 1.5f, 0.75f), new Vector3(9.05f, 1.0f, -1.0f));
+            Close("PN5_02_Vial", new Vector3(9.0f, 1.32f, -0.2f), new Vector3(9.04f, 1.12f, -0.85f));
+            Close("PN5_03_Cups", new Vector3(8.35f, 1.35f, 2.0f), new Vector3(7.62f, 0.8f, 2.08f));
+            Close("PN5_04_Couch", new Vector3(11.5f, 1.45f, 2.1f), new Vector3(13.0f, 0.5f, 1.2f));
+            Close("PD5_01_Tray", new Vector3(8.35f, 1.5f, -7.25f), new Vector3(7.62f, 0.97f, -7.3f));
+            Close("PD5_02_Tea", new Vector3(8.25f, 1.35f, -8.15f), new Vector3(7.64f, 0.98f, -8.3f));
+            Close("PD5_03_Setting", new Vector3(10.15f, 1.35f, -5.75f), new Vector3(10.75f, 0.75f, -6.5f));
+            Close("PD5_04_Curtain", new Vector3(12.1f, 1.6f, -4.7f), new Vector3(14.0f, 1.35f, -5.8f));
+            Close("PD5_05_Bedside", new Vector3(-5.1f, 1.4f, 8.8f), new Vector3(-4.55f, 0.75f, 9.8f));
+            Close("PD5_06_WallLamp", new Vector3(-4.75f, 1.65f, 7.3f), new Vector3(-3.8f, 1.6f, 7.9f));
+            Close("PD5_07_StandLamp", new Vector3(-5.5f, 1.5f, 8.3f), new Vector3(-6.75f, 1.0f, 7.2f));
+            Close("PD5_08_Badge", new Vector3(5.3f, 0.5f, 4.45f), new Vector3(5.32f, 0f, 4.86f));
+            Close("PD5_09_Breaker", new Vector3(0.75f, Below + 1.55f, 1.55f), new Vector3(1.2f, Below + 1.35f, 2.6f));
+            Close("PD5_10_Lift", new Vector3(4.9f, Below + 1.6f, -0.6f), new Vector3(7.0f, Below + 1.05f, 0.3f));
+            Close("PD5_11_Ladder", new Vector3(-2.75f, Below + 1.6f, 0.7f), new Vector3(-1.25f, Below + 1.7f, 1.5f));
+            Close("P_01_Sconce", new Vector3(-3.05f, 1.75f, 4.25f), new Vector3(-3.6f, 1.82f, 5.0f));
+            Close("P_01b_SconceDead_F", new Vector3(4.1f, 1.75f, 4.3f), new Vector3(3.6f, 1.82f, 5.0f));
+            Close("P_08_Lever_F", new Vector3(5.65f, 1.35f, 4.4f), new Vector3(5.75f, 1.04f, 5.15f));
+            Close("P_09_Key_F", new Vector3(-3.95f, 1.40f, -2.3f), new Vector3(-4.48f, 1.17f, -2.43f));
+            Close("PD5_12_Padlock", new Vector3(1.45f, 1.3f, -5.75f), new Vector3(1.23f, 1.03f, -6.4f));
+            Close("PN5_05_Lock", new Vector3(6.3f, 1.55f, 0.45f), new Vector3(7.08f, 1.45f, 0.92f));
+            Close("P_02_StaffBed_F", new Vector3(-4.4f, 1.55f, -8.1f), new Vector3(-5.9f, 0.45f, -9.5f));
+            Close("P_03_Linen_F", new Vector3(-3.4f, 1.5f, -0.2f), new Vector3(-4.6f, 0.95f, 0.5f));
+            Close("P_04_Wardrobe_F", new Vector3(-4.1f, 1.55f, -8.2f), new Vector3(-3.3f, 1.0f, -9.6f));
+            Close("P_05_Crate_F", new Vector3(-2.2f, 1.5f, 0.6f), new Vector3(-3.5f, 0.45f, 1.7f));
+            Close("P_06_Hatch_F", new Vector3(-2.2f, 1.4f, 0.8f), new Vector3(-1.35f, 0f, 1.35f));
+            Close("P_07_Door_F", new Vector3(4.6f, 1.6f, 4.0f), new Vector3(5.5f, 1.15f, 5.2f));
         }
 
         private static StoryPhase _viewPhase;
 
         private static void DressForView(string name)
         {
+            name = name.TrimStart('P');
             var phase = name.StartsWith("D5") ? StoryPhase.DayFive : name.StartsWith("N5") ? StoryPhase.NightFive : StoryPhase.NightFour;
             var d = Object.FindFirstObjectByType<PhaseDirector>();
             if (d == null || phase == _viewPhase) return;

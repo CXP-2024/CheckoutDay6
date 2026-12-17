@@ -210,10 +210,11 @@ namespace CheckoutDay6.Editor
             _doorWood = SliceKit.Textured("DoorWood", "wooden_panels", 1.0f, new Color(0.62f, 0.5f, 0.42f), 0.3f);
             _crateWood = SliceKit.Textured("CrateWood", "wood_floor_worn", 0.8f, new Color(0.66f, 0.54f, 0.4f), 0.12f);
             _furnitureWood = SliceKit.Textured("FurnitureWood", "walnut_veneer", 1.2f, new Color(0.55f, 0.45f, 0.38f), 0.28f, 0.6f);
-            _brass = SliceKit.Plain("Brass", new Color(0.62f, 0.5f, 0.28f), 0.62f, 0.9f);
-            _darkMetal = SliceKit.Plain("DarkMetal", new Color(0.12f, 0.12f, 0.13f), 0.5f, 0.8f);
+            _brass = Worn(SliceKit.Plain("Brass", new Color(0.74f, 0.56f, 0.28f), 0.62f, 0.9f), "worn_metal", 0.45f, 0.85f);
+            _darkMetal = Worn(SliceKit.Plain("DarkMetal", new Color(0.2f, 0.2f, 0.21f), 0.5f, 0.8f), "worn_metal", 0.6f, 0.7f);
             _paper = SliceKit.Plain("Paper", new Color(0.82f, 0.78f, 0.66f), 0.1f);
-            _fabricWhite = SliceKit.Textured("FabricWhite", "white_plaster_02", 0.8f, new Color(0.8f, 0.78f, 0.74f), 0.08f, 0.5f);
+            _fabricWhite = Cloth("FabricWhite", 0.32f, new Color(0.80f, 0.76f, 0.67f), 0.9f);
+            PropMaterials();
             _fabricDark = SliceKit.Plain("FabricDark", new Color(0.13f, 0.17f, 0.15f), 0.1f);
             _glass = SliceKit.Transparent("WindowGlass", new Color(0.35f, 0.45f, 0.6f, 0.1f), 0.92f);
             _signMat = SignMaterial();
@@ -488,10 +489,9 @@ namespace CheckoutDay6.Editor
             foreach (float s in new[] { 1f, -1f })
             {
                 float hx = width - 0.09f;
-                SliceKit.Piece("Rose", pivot, new Vector3(hx, 1.02f, s * (leafT * 0.5f + 0.006f)), new Vector3(0.05f, 0.16f, 0.012f), _brass);
+                Made("brassware", "DoorRose", pivot, new Vector3(hx, 1.02f, s * leafT * 0.5f), s > 0f ? 0f : 180f);
                 var spindle = Child(pivot, "Handle", new Vector3(hx, 1.04f, s * (leafT * 0.5f + 0.03f)));
-                SliceKit.Piece("Stem", spindle, Vector3.zero, new Vector3(0.018f, 0.018f, 0.05f), _brass);
-                SliceKit.Piece("Lever", spindle, new Vector3(-0.05f, 0f, s * 0.02f), new Vector3(0.12f, 0.02f, 0.018f), _brass);
+                Made("brassware", s > 0f ? "DoorLeverL" : "DoorLeverR", spindle, new Vector3(0f, 0f, s * -0.03f), s > 0f ? 0f : 180f, null, "Lever");
                 levers.Add(spindle);
             }
 
@@ -583,7 +583,7 @@ namespace CheckoutDay6.Editor
                     var slat = SliceKit.Piece("Slat", hinge, new Vector3(cx, y, dz) - hp, new Vector3(dw - stile * 2f, 0.027f, 0.006f), _doorWood);
                     slat.transform.localRotation = Quaternion.Euler(-38f, 0f, 0f);
                 }
-                SliceKit.Piece("Knob", hinge, new Vector3(s * 0.045f, 1.02f, d * 0.5f + 0.012f) - hp, new Vector3(0.022f, 0.09f, 0.022f), _brass);
+                Made("brassware", "Pull", hinge, new Vector3(s * 0.045f, 1.02f, dz + 0.011f) - hp, 0f, null, "Knob");
                 leaf[s] = hinge;
                 outer[s] = Child(hinge, "GripOutside", new Vector3(s * 0.05f, 1.06f, d * 0.5f + 0.03f) - hp);
                 inner[s] = Child(hinge, "GripInside", new Vector3(s * 0.07f, 1.18f, dz - 0.03f) - hp);
@@ -701,21 +701,22 @@ namespace CheckoutDay6.Editor
             root.position = new Vector3(x, 0f, z);
             root.rotation = Quaternion.Euler(0f, yaw, 0f);
             // Long axis is local X, head at -X.
-            SliceKit.Piece("Frame", root, new Vector3(0f, 0.27f, 0f), new Vector3(2.0f, 0.14f, 0.95f), _furnitureWood);
-            foreach (float sx in new[] { -0.93f, 0.93f })
-                foreach (float sz in new[] { -0.42f, 0.42f })
-                    SliceKit.Piece("Leg", root, new Vector3(sx, 0.1f, sz), new Vector3(0.07f, 0.2f, 0.07f), _furnitureWood);
-            SliceKit.Piece("Headboard", root, new Vector3(-0.98f, 0.62f, 0f), new Vector3(0.045f, 0.84f, 0.95f), _furnitureWood);
-            SliceKit.Piece("Mattress", root, new Vector3(0.01f, 0.42f, 0f), new Vector3(1.9f, 0.16f, 0.9f), _fabricWhite);
-            SliceKit.Piece("Pillow", root, new Vector3(-0.66f, 0.54f, 0f), new Vector3(0.42f, 0.09f, 0.62f), _fabricWhite);
-            SliceKit.Piece("Blanket", root, new Vector3(0.36f, 0.505f, 0f), new Vector3(1.22f, 0.03f, 0.94f), _fabricDark);
-            SliceKit.Piece("BlanketFold", root, new Vector3(-0.2f, 0.525f, 0f), new Vector3(0.16f, 0.05f, 0.94f), _fabricDark);
+            // The bedstead is the one the treatment room has.
+            var frame = SliceKit.Prop("old_bed_frame", root, Vector3.zero, 90f, 1f, false);
+            frame.transform.localPosition = Vector3.zero;
+            frame.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            Report.AppendLine("staff bedstead " + SliceKit.WorldBounds(frame).size.ToString("F2"));
+            const float springs = 0.46f;
+            Made("bedding", "Mattress", root, Vector3.up * springs, 0f, _ticking);
+            Made("bedding", "Pillow", root, Vector3.up * springs, 0f, _linen);
+            Made("bedding", "Blanket", root, Vector3.up * springs, 0f, _blanket);
+            Made("bedding", "SheetFold", root, Vector3.up * springs, 0f, _linen);
             var box = root.gameObject.AddComponent<BoxCollider>();
-            box.center = new Vector3(0f, 0.3f, 0f);
-            box.size = new Vector3(2.0f, 0.6f, 0.95f);
+            box.center = new Vector3(0f, 0.34f, 0f);
+            box.size = new Vector3(2.0f, 0.68f, 0.92f);
             var bed = root.gameObject.AddComponent<BedInteractable>();
             // Head on the pillow, feet toward +X.
-            bed.Pillow = Child(root, "PillowPoint", new Vector3(-0.62f, 0.6f, 0f));
+            bed.Pillow = Child(root, "PillowPoint", new Vector3(-0.62f, 0.70f, 0f));
             bed.Pillow.localRotation = Quaternion.Euler(0f, 90f, 0f);
         }
 
@@ -739,8 +740,8 @@ namespace CheckoutDay6.Editor
         {
             for (int i = 0; i < folds; i++)
             {
-                var p = SliceKit.Piece("Linen", _props, Vector3.zero, new Vector3(0.42f, 0.045f, 0.3f), _fabricWhite);
-                p.transform.position = pos + Vector3.up * (0.0225f + i * 0.047f);
+                var p = Made("bedding", "Linen" + i % 3, _props, Vector3.zero, 0f, _linen);
+                p.transform.position = pos + Vector3.up * (i * 0.0425f);
                 p.transform.rotation = Quaternion.Euler(0f, yaw + (i % 2 == 0 ? 1.5f : -2f), 0f);
             }
         }
@@ -845,13 +846,12 @@ namespace CheckoutDay6.Editor
             keySpot.rotation = Quaternion.Euler(0f, 15f, 0f);
             // The key and its tag leave in the player's hand; the sheet it was under stays.
             var key = Child(keySpot, "Key", Vector3.zero);
-            SliceKit.Piece("Shaft", key, new Vector3(0.035f, 0.004f, 0f), new Vector3(0.07f, 0.008f, 0.01f), _brass);
-            SliceKit.Piece("Bit", key, new Vector3(0.062f, 0.004f, 0.01f), new Vector3(0.016f, 0.008f, 0.014f), _brass);
-            SliceKit.Piece("Bow", key, new Vector3(-0.014f, 0.004f, 0f), new Vector3(0.034f, 0.008f, 0.034f), _brass);
+            Made("brassware", "Key", key, Vector3.zero, 0f, null, "Shaft");
             // A paper tag big enough to catch the torch from across the room.
-            SliceKit.Piece("Tag", key, new Vector3(-0.075f, 0.003f, 0.02f), new Vector3(0.085f, 0.004f, 0.05f), _paper);
+            Made("brassware", "KeyTag", key, Vector3.zero, 0f, null, "Tag");
             // The sheet it was hidden under, pulled half aside.
-            var sheet = SliceKit.Piece("Sheet", keySpot, new Vector3(0.1f, 0.02f, -0.12f), new Vector3(0.36f, 0.04f, 0.26f), _fabricWhite);
+            var sheet = Made("bedding", "Linen1", keySpot, new Vector3(0.1f, 0f, -0.12f), 0f, _linen, "Sheet");
+            sheet.transform.localScale = new Vector3(0.86f, 0.95f, 0.88f);
             sheet.transform.localRotation = Quaternion.Euler(0f, -12f, 0f);
             var kb = keySpot.gameObject.AddComponent<BoxCollider>();
             kb.size = new Vector3(0.24f, 0.12f, 0.3f);
@@ -1130,16 +1130,9 @@ namespace CheckoutDay6.Editor
             root.SetParent(_lights, false);
             root.position = wallPoint;
             root.rotation = Quaternion.LookRotation(normal, Vector3.up);
-            SliceKit.Piece("Backplate", root, new Vector3(0f, -0.03f, 0.008f), new Vector3(0.07f, 0.2f, 0.016f), _brass);
-            SliceKit.Piece("Arm", root, new Vector3(0f, -0.07f, 0.06f), new Vector3(0.016f, 0.016f, 0.11f), _brass);
-            SliceKit.Cylinder("Cup", root, new Vector3(0f, -0.06f, 0.115f), 0.05f, 0.03f, _brass);
-
             Color warm = new Color(1f, 0.7f, 0.4f);
-            var shadeMat = lit
-                ? SliceKit.Emissive("SconceShade_On", new Color(0.9f, 0.8f, 0.62f), warm * 3.2f)
-                : SliceKit.Plain("SconceShade_Off", new Color(0.42f, 0.38f, 0.32f), 0.3f);
-            var shade = SliceKit.Cylinder("Shade", root, new Vector3(0f, 0.04f, 0.115f), 0.13f, 0.17f, shadeMat);
-            shade.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            NoShadow(Made("lamps", "Sconce", root, Vector3.zero));
+            var shade = NoShadow(Made("lamps", "SconceShade", root, Vector3.zero, 0f, Lampshade(lit ? "SconceShade_On" : "SconceShade_Off", lit ? warm * 1.5f : Color.black), "Shade"));
             if (!lit) return;
 
             var l = NewLight("Light", root, Vector3.zero, LightType.Point, warm, intensity, 7.5f, true);
@@ -1149,7 +1142,7 @@ namespace CheckoutDay6.Editor
                 var f = root.gameObject.AddComponent<FlickerLight>();
                 f.Target = l;
                 f.Shade = shade.GetComponent<MeshRenderer>();
-                f.EmissionColor = warm * 3.2f;
+                f.EmissionColor = warm * 1.5f;
                 f.BaseIntensity = intensity;
                 f.Instability = instability;
             }
@@ -2452,10 +2445,16 @@ namespace CheckoutDay6.Editor
             _viewPhase = (StoryPhase)(-1);
             foreach (Transform v in views.transform)
             {
-                if (only != null && !v.name.StartsWith(only)) continue;
+                if (only != null && !only.Split(',').Any(o => v.name.StartsWith(o))) continue;
                 DressForView(v.name);
                 cam.transform.SetPositionAndRotation(v.position, v.rotation);
                 torch.enabled = v.name.EndsWith("_F");
+                if (v.name[0] == 'P')
+                {
+                    // Close looks are of the thing alone: nobody's collar in them, the torch at the eye.
+                    foreach (var r in player.GetComponentsInChildren<Renderer>()) r.enabled = false;
+                    torch.transform.SetPositionAndRotation(v.position + v.right * 0.22f - v.up * 0.2f, v.rotation * Quaternion.Euler(-6f, -8f, 0f));
+                }
                 cam.targetTexture = rt;
                 cam.Render();
                 if (n == 0) cam.Render();   // the very first frame has unloaded textures

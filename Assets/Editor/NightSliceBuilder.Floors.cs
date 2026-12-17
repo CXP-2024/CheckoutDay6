@@ -29,11 +29,11 @@ namespace CheckoutDay6.Editor
         {
             _concrete = SliceKit.Textured("Concrete", "concrete_wall_008", 2.6f, new Color(0.62f, 0.62f, 0.6f), 0.12f);
             _stairStone = SliceKit.Textured("StairStone", "concrete_floor_worn_001", 1.6f, new Color(0.78f, 0.75f, 0.7f), 0.3f);
-            _iron = SliceKit.Plain("Iron", new Color(0.17f, 0.18f, 0.17f), 0.35f, 0.7f);
-            _redPaint = SliceKit.Plain("RedPaint", new Color(0.42f, 0.05f, 0.04f), 0.4f);
-            _greenPaint = SliceKit.Plain("GreenPaint", new Color(0.16f, 0.24f, 0.2f), 0.4f);
+            _iron = Worn(SliceKit.Plain("Iron", new Color(0.25f, 0.26f, 0.25f), 0.35f, 0.7f), "worn_metal", 0.7f, 0.55f);
+            _redPaint = Worn(SliceKit.Plain("RedPaint", new Color(0.42f, 0.05f, 0.04f), 0.4f), "worn_paint", 0.6f, 0.55f);
+            _greenPaint = Worn(SliceKit.Plain("GreenPaint", new Color(0.19f, 0.27f, 0.22f), 0.4f), "worn_paint", 1.1f, 0.5f);
             _velvet = SliceKit.Textured("CurtainVelvet", "velour_velvet", 0.7f, new Color(0.42f, 0.13f, 0.12f), 0.08f);
-            _enamel = SliceKit.Plain("Enamel", new Color(0.8f, 0.8f, 0.74f), 0.6f);
+            _enamel = Worn(SliceKit.Plain("Enamel", new Color(0.82f, 0.82f, 0.76f), 0.6f), "worn_paint", 1.3f, 0.75f);
             _vialBlue = SliceKit.Transparent("VialBlue", new Color(0.08f, 0.28f, 0.75f, 0.78f), 0.9f);
 
             var stairWall = SliceKit.Textured("Wall_Stair", "painted_plaster_wall", 2.4f, new Color(0.8f, 0.8f, 0.7f), 0.14f);
@@ -194,11 +194,12 @@ namespace CheckoutDay6.Editor
             foreach (float y in new[] { 0.12f, 1.1f, 2.32f }) SliceKit.Piece("Bar", gate, new Vector3(0f, y, 0f), new Vector3(gw, 0.045f, 0.04f), _iron);
             for (int i = 0; i <= 15; i++)
                 Round("Upright", gate, new Vector3(-gw * 0.5f + 0.03f + i * (gw - 0.06f) / 15f, 1.18f, 0f), 0.03f, 2.36f, _iron);
-            SliceKit.Piece("Lock", gate, new Vector3(0.05f, 1.0f, 0.05f), new Vector3(0.075f, 0.1f, 0.035f), _brass);
+            Made("brassware", "Padlock", gate, new Vector3(0.05f, 1.0f, 0.05f), Quaternion.Euler(0f, 0f, 4f), null, "Lock");
             for (int i = 0; i < 7; i++)
             {
-                var link = Round("Link", gate, new Vector3(-0.12f + i * 0.05f, 1.12f - Mathf.Sin(i / 6f * Mathf.PI) * 0.06f, 0.04f), 0.02f, 0.052f, _darkMetal);
-                link.transform.localRotation = Quaternion.Euler(0f, i % 2 * 90f, 90f + (i - 3) * 9f);
+                // Slack between two bars, every other link turned on edge.
+                var at = new Vector3(0.05f + (i - 3) * 0.043f, 1.145f - Mathf.Sin(i / 6f * Mathf.PI) * 0.06f, 0.045f);
+                Made("brassware", "ChainLink", gate, at, Quaternion.Euler(0f, 0f, 90f + (i - 3) * 12f) * Quaternion.Euler(0f, i % 2 * 90f, 0f), null, "Link");
             }
             var gb = gate.gameObject.AddComponent<BoxCollider>();
             gb.center = new Vector3(0f, 1.2f, 0f);
@@ -339,41 +340,17 @@ namespace CheckoutDay6.Editor
             var tray = new GameObject("Tray_" + room).transform;
             tray.SetParent(parent, false);
             tray.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f));
-            SliceKit.Piece("Base", tray, new Vector3(0f, 0.007f, 0f), new Vector3(0.46f, 0.012f, 0.32f), _darkMetal);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                SliceKit.Piece("RimX", tray, new Vector3(s * 0.226f, 0.018f, 0f), new Vector3(0.008f, 0.02f, 0.32f), _darkMetal);
-                SliceKit.Piece("RimZ", tray, new Vector3(0f, 0.018f, s * 0.156f), new Vector3(0.452f, 0.02f, 0.008f), _darkMetal);
-            }
-            Round("Plate", tray, new Vector3(-0.09f, 0.019f, 0.01f), 0.22f, 0.01f, _enamel);
-            Set("croissant", tray, -0.09f, 0.024f, 0.02f, 30f, 0.85f).transform.localPosition = new Vector3(-0.09f, 0.024f, 0.02f);
-            Round("Saucer", tray, new Vector3(0.1f, 0.016f, 0.07f), 0.13f, 0.006f, _enamel);
-            Round("Cup", tray, new Vector3(0.1f, 0.046f, 0.07f), 0.07f, 0.054f, _enamel);
-            Round("Milk", tray, new Vector3(0.1f, 0.0735f, 0.07f), 0.06f, 0.0015f, SliceKit.Plain("TeaBrown", new Color(0.2f, 0.09f, 0.03f), 0.8f));
-            SliceKit.Piece("Ear", tray, new Vector3(0.143f, 0.046f, 0.07f), new Vector3(0.018f, 0.03f, 0.007f), _enamel);
-            Round("Vial", tray, new Vector3(0.13f, 0.042f, -0.07f), 0.026f, 0.058f, _vialBlue);
-            Round("VialCap", tray, new Vector3(0.13f, 0.077f, -0.07f), 0.02f, 0.014f, _darkMetal);
-            SliceKit.Piece("Tag", tray, new Vector3(-0.02f, 0.016f, -0.125f), new Vector3(0.08f, 0.003f, 0.04f), _paper);
-            Label(tray, room, new Vector3(-0.02f, 0.019f, -0.125f), Quaternion.Euler(90f, 180f, 0f), 0.0032f, new Color(0.25f, 0.05f, 0.04f));
+            const float bed = 0.0035f;
+            Made("tableware", "Tray", tray, Vector3.zero);
+            Made("tableware", "Plate", tray, new Vector3(-0.09f, bed, 0.015f));
+            Set("croissant", tray, -0.09f, 0.024f, 0.02f, 30f, 0.85f).transform.localPosition = new Vector3(-0.09f, bed + 0.007f, 0.02f);
+            Made("tableware", "Saucer", tray, new Vector3(0.1f, bed, 0.06f));
+            Made("tableware", "Teacup", tray, new Vector3(0.1f, bed + 0.0052f, 0.06f), -35f);
+            Made("tableware", "TeacupDrink", tray, new Vector3(0.1f, bed + 0.0052f, 0.06f), 0f, _tea);
+            Vial(tray, new Vector3(0.13f, bed, -0.07f), _vialBlue, 1.35f);
+            Made("tableware", "TrayCard", tray, new Vector3(-0.02f, bed, -0.112f));
+            Label(tray, room, new Vector3(-0.02f, bed + 0.0019f, -0.112f), Quaternion.Euler(90f, 180f, 0f), 0.0032f, new Color(0.25f, 0.05f, 0.04f));
             return tray;
-        }
-
-        private static GameObject Curtains(float x, float z, float yaw, float gap)
-        {
-            var root = new GameObject("Curtains").transform;
-            root.SetParent(_props, false);
-            root.SetPositionAndRotation(new Vector3(x, 0f, z), Quaternion.Euler(0f, yaw, 0f));
-            var rod = Round("Rod", root, new Vector3(0f, 2.48f, 0.05f), 0.03f, 1.7f, _brass);
-            rod.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-            const int folds = 7;
-            foreach (float s in new[] { -1f, 1f })
-                for (int i = 0; i < folds; i++)
-                {
-                    float w = (0.78f - gap * 0.5f) / folds;
-                    var f = Round("Fold", root, new Vector3(s * (gap * 0.5f + w * (i + 0.5f)), 1.3f, 0.05f + (i % 2) * 0.025f), w * 1.5f, 2.32f, _velvet);
-                    f.transform.localScale = Vector3.Scale(f.transform.localScale, new Vector3(1f, 1f, 0.55f));
-                }
-            return root.gameObject;
         }
 
         /// <summary>One of the three lamps in 002. Its shade glows with its light; the player takes the bulb.</summary>
@@ -399,33 +376,29 @@ namespace CheckoutDay6.Editor
             SliceKit.Prop("Rockingchair_01", _props, new Vector3(-4.35f, 0f, 6.35f), 320f);
             Set("round_spectacles", _props, -4.72f, TopOf(stand), 9.62f, 200f);
             Hung("fancy_picture_frame_01", _props, new Vector3(-6.05f, 1.62f, 10.07f), Quaternion.Euler(0f, 180f, 0f));
-            var shadeLit = SliceKit.Emissive("GuestShade", new Color(0.9f, 0.82f, 0.66f), new Color(1f, 0.7f, 0.42f) * 1.5f);
 
             // By the bed, on the wall, and standing by the window.
             float top = TopOf(stand);
             var a = new GameObject("Lamp_Bedside").transform;
             a.SetParent(_dyn, false);
             a.position = new Vector3(-4.52f, top, 9.82f);
-            Round("Foot", a, new Vector3(0f, 0.012f, 0f), 0.13f, 0.024f, _brass);
-            Round("Stem", a, new Vector3(0f, 0.13f, 0f), 0.018f, 0.24f, _brass);
-            var sa = Round("Shade", a, new Vector3(0f, 0.31f, 0f), 0.22f, 0.17f, shadeLit).GetComponent<MeshRenderer>();
+            NoShadow(Made("lamps", "BedsideLamp", a, Vector3.zero));
+            var sa = Made("lamps", "BedsideShade", a, Vector3.zero, 0f, _shadeGuest, "Shade").GetComponent<MeshRenderer>();
             GuestLamp(0, a, a.position + Vector3.up * 0.32f, sa, 2.0f);
 
             var b = new GameObject("Lamp_Wall").transform;
             b.SetParent(_dyn, false);
             b.position = new Vector3(-3.71f, 1.62f, 7.9f);
-            SliceKit.Piece("Backplate", b, new Vector3(-0.01f, -0.03f, 0f), new Vector3(0.016f, 0.2f, 0.07f), _brass);
-            SliceKit.Piece("Arm", b, new Vector3(-0.07f, -0.07f, 0f), new Vector3(0.12f, 0.016f, 0.016f), _brass);
-            var sb = Round("Shade", b, new Vector3(-0.13f, 0.04f, 0f), 0.14f, 0.18f, shadeLit).GetComponent<MeshRenderer>();
+            NoShadow(Made("lamps", "Sconce", b, Vector3.zero, -90f));
+            var sb = Made("lamps", "SconceShade", b, Vector3.zero, -90f, _shadeGuest, "Shade").GetComponent<MeshRenderer>();
             GuestLamp(1, b, b.position + new Vector3(-0.15f, 0.04f, 0f), sb, 1.5f);
 
             var c = new GameObject("Lamp_Standing").transform;
             c.SetParent(_dyn, false);
             // Clear of the door's swing: the open leaf must not stand in front of it.
             c.position = new Vector3(-6.78f, 0f, 7.2f);
-            Round("Foot", c, new Vector3(0f, 0.015f, 0f), 0.3f, 0.03f, _brass);
-            Round("Stem", c, new Vector3(0f, 0.72f, 0f), 0.024f, 1.4f, _brass);
-            var sc = Round("Shade", c, new Vector3(0f, 1.5f, 0f), 0.34f, 0.26f, shadeLit).GetComponent<MeshRenderer>();
+            NoShadow(Made("lamps", "StandingLamp", c, Vector3.zero));
+            var sc = Made("lamps", "StandingShade", c, Vector3.zero, 0f, _shadeGuest, "Shade").GetComponent<MeshRenderer>();
             GuestLamp(2, c, c.position + Vector3.up * 1.48f, sc, 2.4f);
             foreach (var s in new[] { sa, sb, sc }) s.shadowCastingMode = ShadowCastingMode.Off;
 
@@ -496,10 +469,12 @@ namespace CheckoutDay6.Editor
             badge.SetParent(_dyn, false);
             badge.SetPositionAndRotation(new Vector3(5.32f, 0.004f, 4.86f), Quaternion.Euler(0f, -14f, 0f));
             var card = Child(badge, "Card", Vector3.zero);
-            SliceKit.Piece("Body", card, new Vector3(0f, 0.002f, 0f), new Vector3(0.086f, 0.003f, 0.055f), _enamel);
-            SliceKit.Piece("Band", card, new Vector3(0f, 0.0038f, 0.019f), new Vector3(0.086f, 0.0012f, 0.016f), _redPaint);
-            SliceKit.Piece("Photo", card, new Vector3(-0.026f, 0.0038f, -0.008f), new Vector3(0.022f, 0.0012f, 0.028f), _darkMetal);
-            Label(card, "07", new Vector3(0.016f, 0.0046f, -0.008f), Quaternion.Euler(90f, 0f, 0f), 0.0036f, new Color(0.12f, 0.1f, 0.1f));
+            var face = SliceKit.Plain("StaffCard", Color.white, 0.55f);
+            face.SetTexture("_BaseMap", Surface("staff_card.png"));
+            // The upper side of a piece runs over metres, from its middle.
+            face.SetTextureScale("_BaseMap", new Vector2(1f / 0.0862f, 1f / 0.0552f));
+            face.SetTextureOffset("_BaseMap", new Vector2(0.5f, 0.5f));
+            SliceKit.Piece("Body", card, new Vector3(0f, 0.002f, 0f), new Vector3(0.086f, 0.0022f, 0.055f), face);
             var bb = badge.gameObject.AddComponent<BoxCollider>();
             bb.size = new Vector3(0.22f, 0.1f, 0.2f);
             bb.center = new Vector3(0f, 0.04f, 0f);
@@ -534,11 +509,12 @@ namespace CheckoutDay6.Editor
                 var setting = new GameObject("Setting").transform;
                 setting.SetParent(r, false);
                 setting.SetPositionAndRotation(new Vector3(x, top, z), Quaternion.Euler(0f, yaw, 0f));
-                Round("Plate", setting, new Vector3(0f, 0.008f, 0f), 0.25f, 0.012f, _enamel);
-                Round("Well", setting, new Vector3(0f, 0.0145f, 0f), 0.16f, 0.002f, _redPaint);
-                SliceKit.Piece("Knife", setting, new Vector3(0.17f, 0.005f, 0f), new Vector3(0.018f, 0.006f, 0.2f), _darkMetal);
-                SliceKit.Piece("Grip", setting, new Vector3(0.17f, 0.007f, -0.07f), new Vector3(0.022f, 0.012f, 0.09f), _furnitureWood);
-                Round("Glass", setting, new Vector3(0.13f, 0.05f, 0.16f), 0.06f, 0.09f, SliceKit.Transparent("WineGlass", new Color(0.28f, 0.01f, 0.02f, 0.85f), 0.9f));
+                Made("tableware", "DinnerPlate", setting, Vector3.zero);
+                Made("tableware", "Sauce", setting, Vector3.zero, x * 70f + z * 110f, _sauce);
+                Made("tableware", "Knife", setting, new Vector3(0.17f, 0f, 0f), 3f);
+                Made("tableware", "Fork", setting, new Vector3(-0.165f, 0f, 0f), -2f);
+                NoShadow(Made("tableware", "WineGlass", setting, new Vector3(0.13f, 0f, 0.16f), 0f, _clearGlass));
+                Made("tableware", "Wine", setting, new Vector3(0.13f, 0f, 0.16f), 0f, _wine);
             }
             Set("brass_goblets", r, 11.0f, top, -5.1f, 20f, 0.8f);
             Set("brass_pot_01", r, 11.0f, top, -6.5f, 60f, 0.7f);
@@ -557,10 +533,10 @@ namespace CheckoutDay6.Editor
             var cup = new GameObject("Tea").transform;
             cup.SetParent(morning, false);
             cup.position = new Vector3(7.68f, side, -8.1f);
-            Round("Saucer", cup, new Vector3(0f, 0.005f, 0f), 0.15f, 0.008f, _enamel);
-            Round("Cup", cup, new Vector3(0f, 0.05f, 0f), 0.085f, 0.08f, _enamel);
-            var drink = Round("Drink", cup, new Vector3(0f, 0.0905f, 0f), 0.074f, 0.002f, SliceKit.Plain("TeaBrown", new Color(0.2f, 0.09f, 0.03f), 0.8f));
-            Label(cup, "08", new Vector3(0.044f, 0.052f, 0f), Quaternion.Euler(0f, -90f, 0f), 0.0034f, new Color(0.55f, 0.04f, 0.03f));
+            Made("tableware", "Saucer", cup, Vector3.zero);
+            Made("tableware", "Mug", cup, Vector3.up * 0.0052f);
+            var drink = Made("tableware", "MugDrink", cup, Vector3.up * 0.0052f, 0f, _tea, "Drink");
+            Label(cup, "08", new Vector3(0.0432f, 0.046f, 0f), Quaternion.Euler(0f, -90f, 0f), 0.0034f, new Color(0.55f, 0.04f, 0.03f));
             var tea = Use("tea", cup, cup.position + Vector3.up * 0.06f, new Vector3(0.2f, 0.18f, 0.2f), "（一只空杯，杯身上用红笔写着：08。）", "写着“08”的杯子");
             tea.Part = drink.transform;
             SliceKit.Prop("potted_plant_01", r, new Vector3(7.66f, 0f, -9.72f), 30f, 0.95f);
@@ -620,10 +596,8 @@ namespace CheckoutDay6.Editor
             foreach (float z in new[] { 1.1f, 3.4f })
             {
                 var couch = SliceKit.Prop("old_bed_frame", r, new Vector3(13.0f, 0f, z), 90f);
-                var pad = SliceKit.Piece("Pad", r, Vector3.zero, new Vector3(1.86f, 0.12f, 0.8f), _fabricWhite);
-                pad.transform.position = new Vector3(13.0f, 0.52f, z);
-                foreach (float x in new[] { 12.5f, 13.4f })
-                    SliceKit.Piece("Strap", r, Vector3.zero, new Vector3(0.07f, 0.135f, 0.84f), SliceKit.Textured("StrapLeather", "leather_red_02", 0.4f, new Color(0.3f, 0.22f, 0.17f), 0.35f)).transform.position = new Vector3(x, 0.52f, z);
+                Made("couch", "CouchPad", r, Vector3.zero).transform.position = new Vector3(13.0f, 0.46f, z);
+                foreach (float x in new[] { 12.5f, 13.4f }) Made("couch", "Strap", r, Vector3.zero, x > 13f ? 180f : 0f).transform.position = new Vector3(x, 0.46f, z);
             }
             SliceKit.Prop("wheelchair_01", r, new Vector3(13.35f, 0f, -0.55f), 60f);
             var desk = SliceKit.Prop("metal_office_desk", r, new Vector3(10.3f, 0f, 4.62f), 180f);
@@ -643,40 +617,29 @@ namespace CheckoutDay6.Editor
                 cup.SetParent(r, false);
                 cup.position = new Vector3(7.5f + (i / 4) * 0.2f, mt, 1.8f + (i % 4) * 0.19f);
                 bool down = i == 6;
-                Round("Cup", cup, new Vector3(0f, 0.04f, 0f), 0.08f, 0.08f, _enamel);
-                if (!down) Round("Rim", cup, new Vector3(0f, 0.0805f, 0f), 0.068f, 0.002f, _cap);
-                Label(cup, $"0{i + 1}", new Vector3(0.0415f, 0.042f, 0f), Quaternion.Euler(0f, -90f, down ? 180f : 0f), 0.0032f, new Color(0.55f, 0.04f, 0.03f));
+                Made("tableware", "Mug", cup, down ? Vector3.up * 0.0825f : Vector3.zero, Quaternion.Euler(0f, 0f, down ? 180f : 0f));
+                Label(cup, $"0{i + 1}", new Vector3(0.0432f, 0.042f, 0f), Quaternion.Euler(0f, -90f, down ? 180f : 0f), 0.0032f, new Color(0.55f, 0.04f, 0.03f));
             }
             Use("look_cups", r, new Vector3(7.62f, mt + 0.08f, 2.08f), new Vector3(0.5f, 0.2f, 0.85f), "（八只杯子，01 到 08。07 那只倒扣着。08 是湿的，刚洗过。）", "看看杯子");
 
             // The cold cabinet, its one shelf that still has anything on it.
-            var fridge = new GameObject("ColdCabinet").transform;
-            fridge.SetParent(r, false);
-            fridge.SetPositionAndRotation(new Vector3(9.0f, 0f, -1.0f), Quaternion.identity);
-            SliceKit.Piece("Back", fridge, new Vector3(0f, 0.85f, -0.24f), new Vector3(0.72f, 1.7f, 0.03f), _enamel);
-            foreach (float s in new[] { -1f, 1f }) SliceKit.Piece("Side", fridge, new Vector3(s * 0.345f, 0.85f, 0f), new Vector3(0.03f, 1.7f, 0.5f), _enamel);
-            foreach (float y in new[] { 0.06f, 0.62f, 1.06f, 1.685f }) SliceKit.Piece("Shelf", fridge, new Vector3(0f, y, 0f), new Vector3(0.66f, 0.03f, 0.48f), _enamel);
-            SliceKit.Piece("Kick", fridge, new Vector3(0f, 0.02f, 0f), new Vector3(0.72f, 0.05f, 0.5f), _darkMetal);
-            for (int i = 0; i < 7; i++)
-                Round("Empty", fridge, new Vector3(-0.24f + i * 0.08f, 0.665f, -0.05f + (i % 2) * 0.07f), 0.028f, 0.06f, SliceKit.Transparent("VialEmpty", new Color(0.6f, 0.7f, 0.72f, 0.3f), 0.9f));
-            var strip = SliceKit.Piece("Tube", fridge, new Vector3(0f, 1.64f, 0.1f), new Vector3(0.5f, 0.02f, 0.03f), SliceKit.Emissive("ColdTube", new Color(0.8f, 0.95f, 1f), new Color(1.6f, 2.6f, 3.2f)));
-            strip.name = "Glow_Cold";
-            SliceKit.Piece("Fascia", fridge, new Vector3(0f, 1.755f, 0.2f), new Vector3(0.72f, 0.13f, 0.03f), _enamel);
-            Label(fridge, "药品冷柜", new Vector3(0f, 1.755f, 0.2165f), Quaternion.Euler(0f, 180f, 0f), 0.011f, new Color(0.55f, 0.04f, 0.03f));
-            var cold = NewLight("ColdLight", fridge, Vector3.zero, LightType.Point, new Color(0.62f, 0.88f, 1f), 0.5f, 3.8f, false);
-            cold.transform.localPosition = new Vector3(0f, 1.35f, 0.16f);
+            var fridge = ColdCabinet(r, new Vector3(9.0f, 0f, -1.0f));
+            NoShadow(Made("cold_cabinet", "Tube", fridge, Vector3.zero, 0f, SliceKit.Emissive("ColdTube", new Color(0.8f, 0.95f, 1f), new Color(1.6f, 2.6f, 3.2f)), "Glow_Cold"));
+            var cold = NewLight("ColdLight", fridge, Vector3.zero, LightType.Point, new Color(0.62f, 0.88f, 1f), 0.36f, 4.2f, false);
+            cold.transform.localPosition = new Vector3(0f, 1.42f, 0.14f);
             var fb = fridge.gameObject.AddComponent<BoxCollider>();
-            fb.center = new Vector3(0f, 0.85f, -0.06f);
-            fb.size = new Vector3(0.72f, 1.7f, 0.36f);
+            // Short of the real front, so that what stands on the shelf can be reached past it.
+            fb.center = new Vector3(0f, 0.93f, -0.05f);
+            fb.size = new Vector3(0.72f, 1.86f, 0.4f);
             When(cold.gameObject, false, false, true);
 
             var vial = new GameObject("Pickup_Inhibitor").transform;
             vial.SetParent(_dyn, false);
-            vial.position = new Vector3(9.04f, 1.076f, -0.82f);
+            vial.position = new Vector3(9.04f, 1.0655f, -0.90f);
             var glass = Child(vial, "Ampoule", Vector3.zero);
-            Round("Glass", glass, new Vector3(0f, 0.04f, 0f), 0.03f, 0.08f, SliceKit.Transparent("Ampoule", new Color(0.95f, 0.55f, 0.12f, 0.8f), 0.95f));
-            Round("Neck", glass, new Vector3(0f, 0.092f, 0f), 0.012f, 0.026f, _enamel);
-            Round("Band", glass, new Vector3(0f, 0.05f, 0f), 0.0312f, 0.018f, _redPaint);
+            Made("medicine", "AmpouleLiquid", glass, Vector3.zero, 0f, _amber);
+            NoShadow(Made("medicine", "AmpouleGlass", glass, Vector3.zero, 0f, _clearGlass));
+            Made("medicine", "AmpouleLabel", glass, Vector3.zero, 20f);
             var vb = vial.gameObject.AddComponent<BoxCollider>();
             vb.center = new Vector3(0f, 0.06f, 0.02f);
             vb.size = new Vector3(0.3f, 0.24f, 0.22f);
@@ -724,13 +687,13 @@ namespace CheckoutDay6.Editor
             var lockBox = new GameObject("MagLock").transform;
             lockBox.SetParent(_dyn, false);
             lockBox.position = new Vector3(7.08f, 1.45f, 0.92f);
-            SliceKit.Piece("Box", lockBox, Vector3.zero, new Vector3(0.04f, 0.16f, 0.1f), _darkMetal);
+            Made("fittings", "LockBox", lockBox, new Vector3(0.02f, 0f, 0f), -90f);
+            Made("fittings", "LockLens", lockBox, new Vector3(0.02f, 0f, 0f), -90f, SliceKit.Plain("LockDead", new Color(0.12f, 0.015f, 0.012f), 0.85f), "LensDead");
             var lamp = new GameObject("LockLamp").transform;
             lamp.SetParent(lockBox, false);
-            var red = Round("Lens", lamp, new Vector3(-0.024f, 0.03f, 0f), 0.026f, 0.014f, SliceKit.Emissive("LockRed", new Color(0.5f, 0.03f, 0.02f), new Color(5f, 0.25f, 0.15f)));
-            red.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            Made("fittings", "LockLens", lamp, new Vector3(0.0195f, 0f, 0f), -90f, SliceKit.Emissive("LockRed", new Color(0.5f, 0.03f, 0.02f), new Color(2.4f, 0.05f, 0.03f)), "Lens");
             var rl = NewLight("RedLight", lamp, Vector3.zero, LightType.Point, new Color(1f, 0.12f, 0.06f), 0.7f, 1.5f, false);
-            rl.transform.localPosition = new Vector3(-0.12f, 0.03f, 0f);
+            rl.transform.localPosition = new Vector3(-0.14f, 0.03f, 0f);
         }
 
         // ------------------------------------------------------------------ the service floor
@@ -812,9 +775,7 @@ namespace CheckoutDay6.Editor
             var hatch = new GameObject("Hatch").transform;
             hatch.SetParent(_props, false);
             hatch.position = new Vector3(-1.35f, 0f, 1.35f);
-            SliceKit.Piece("Frame", hatch, new Vector3(0f, 0.006f, 0f), new Vector3(0.88f, 0.012f, 0.88f), _iron);
-            SliceKit.Piece("Lid", hatch, new Vector3(0f, 0.014f, 0f), new Vector3(0.8f, 0.012f, 0.8f), _darkMetal);
-            SliceKit.Piece("Ring", hatch, new Vector3(0.26f, 0.026f, 0f), new Vector3(0.03f, 0.014f, 0.12f), _brass);
+            NoShadow(Made("fittings", "Hatch", hatch, Vector3.zero));
             var down = Use("hatch_down", _dyn, new Vector3(-1.35f, 0.05f, 1.35f), new Vector3(0.8f, 0.12f, 0.8f), "（地上的铁盖板。从底下锁着。）", "地上的盖板");
             Mark("Mark_HatchTop", -2.2f, 1.35f, 0f, 300f);
 
@@ -837,11 +798,7 @@ namespace CheckoutDay6.Editor
 
             // ---- power: circuit two is the second from the left
             var panel = SliceKit.Prop("utility_box_02", r, new Vector3(1.2f, y + 0.75f, 2.72f), 180f, 0.95f, false);
-            for (int i = 0; i < 6; i++)
-            {
-                SliceKit.Piece("Switch", r, Vector3.zero, new Vector3(0.05f, 0.1f, 0.05f), i == 1 ? _redPaint : _darkMetal).transform.position = new Vector3(0.85f + i * 0.14f, y + 1.38f, 2.49f);
-                SliceKit.Piece("Tag", r, Vector3.zero, new Vector3(0.07f, 0.035f, 0.004f), _paper).transform.position = new Vector3(0.85f + i * 0.14f, y + 1.26f, 2.492f);
-            }
+            SwitchBoard(r, new Vector3(1.2f, y + 1.36f, 2.515f));
             SliceKit.Prop("power_box_01", r, new Vector3(0.1f, y + 1.1f, 2.72f), 180f, 1f, false);
             SliceKit.Prop("utility_box_01", r, new Vector3(2.5f, y, 2.7f), 180f);
             SliceKit.Prop("portable_generator", r, new Vector3(2.75f, y, 0.7f), 250f);
@@ -852,24 +809,15 @@ namespace CheckoutDay6.Editor
                 cable.transform.position = new Vector3(cx, y + 2.3f, 2.86f);
             }
             var brk = Use("breaker", _dyn, new Vector3(1.2f, y + 1.35f, 2.5f), new Vector3(0.95f, 0.6f, 0.2f), "（六个闸，标签都磨掉了。不知道哪一路管哪里，不敢乱动。）", "配电箱");
-            brk.Grip = Child(brk.transform, "Grip", new Vector3(-0.21f, 0.03f, -0.05f));
+            brk.Grip = Child(brk.transform, "Grip", new Vector3(-0.21f, 0.06f, -0.10f));
             Mark("Mark_Breaker", 1.2f, 1.75f, Below, 0f);
 
             // ---- stores, and the goods lift
             var lift = new GameObject("GoodsLift").transform;
             lift.SetParent(r, false);
             lift.position = new Vector3(7.08f, y, 0.4f);
-            SliceKit.Piece("Frame", lift, new Vector3(0f, 2.13f, 0f), new Vector3(0.14f, 0.16f, 2.36f), _iron);
-            foreach (float s in new[] { -1f, 1f }) SliceKit.Piece("Frame", lift, new Vector3(0f, 1.03f, s * 1.11f), new Vector3(0.14f, 2.06f, 0.14f), _iron);
-            var slatPaint = SliceKit.Textured("ShutterSlat", "concrete_wall_008", 0.9f, new Color(0.42f, 0.46f, 0.43f), 0.4f);
-            for (int i = 0; i < 20; i++)
-            {
-                var slat = SliceKit.Piece("Slat", lift, new Vector3(0.02f, 0.06f + i * 0.1f, 0f), new Vector3(0.03f, 0.096f, 2.1f), slatPaint);
-                slat.transform.localRotation = Quaternion.Euler(0f, 0f, 9f);
-            }
-            SliceKit.Piece("Handle", lift, new Vector3(-0.04f, 0.42f, 0f), new Vector3(0.03f, 0.03f, 0.34f), _iron);
-            SliceKit.Piece("Panel", lift, new Vector3(-0.01f, 1.3f, -1.42f), new Vector3(0.05f, 0.24f, 0.13f), _darkMetal);
-            for (int i = 0; i < 2; i++) SliceKit.Piece("Button", lift, new Vector3(-0.04f, 1.35f - i * 0.09f, -1.42f), new Vector3(0.015f, 0.04f, 0.04f), i == 0 ? _greenPaint : _redPaint);
+            Made("fittings", "Shutter", lift, Vector3.zero, -90f);
+            Made("fittings", "LiftPanel", lift, new Vector3(0.015f, 1.3f, -1.42f), -90f);
             var shaft = lift.gameObject.AddComponent<BoxCollider>();
             shaft.center = new Vector3(0f, 1.1f, -0.1f);
             shaft.size = new Vector3(0.14f, 2.2f, 2.9f);
