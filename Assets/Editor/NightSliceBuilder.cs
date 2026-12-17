@@ -35,6 +35,7 @@ namespace CheckoutDay6.Editor
 
         private const float T = 0.2f;        // wall thickness
         private const float H = 2.8f;        // ceiling height
+        private static float _h = H;         // and of the floor that walls are being built on
         private const float DoorW = 0.95f;
         private const float DoorH = 2.04f;
         private const float Frame = 0.06f;
@@ -59,6 +60,8 @@ namespace CheckoutDay6.Editor
         {
             public float S, W;
             public bool Window;
+            /// <summary>How high it goes, if not as high as any door.</summary>
+            public float Top;
         }
 
         private static Opening DoorAt(float s, float leafWidth = DoorW) => new Opening { S = s, W = leafWidth + Frame * 2f };
@@ -77,6 +80,8 @@ namespace CheckoutDay6.Editor
         {
             Report.Clear();
             NavIgnore.Clear();
+            _level = 0f;
+            _h = H;
             SliceKit.Begin();
             ConfigureProject();
 
@@ -95,8 +100,12 @@ namespace CheckoutDay6.Editor
             FloorMaterials();
             BuildShell();
             BuildNewFloors();
+            BuildHallShell();
             BuildDoors();
             BuildNewDoors();
+            BuildHallDoors();
+            BuildStairGate();
+            BuildFrontDoor();
             FurnishDorm();
             FurnishLinen();
             FurnishArchive();
@@ -108,11 +117,18 @@ namespace CheckoutDay6.Editor
             FurnishDining();
             FurnishTreatment();
             FurnishBelow();
+            BuildLift();
+            FurnishHall();
+            FurnishOffice();
+            LayTraces();
+            BuildCardInHand();
             BuildLighting();
             BuildPhaseLight();
+            BuildSixthLight();
             DressTitle();
             BuildMarkers();
             BuildPhaseViews();
+            BuildSixthViews();
 
             SliceKit.MarkStatic(_geo.gameObject);
             SliceKit.MarkStatic(_props.gameObject);
@@ -122,7 +138,10 @@ namespace CheckoutDay6.Editor
             var inspector = BuildInspector();
             When(inspector.gameObject, true, false, true);
             BuildPeople();
+            BuildSixthPeople();
             BuildSystems(player);
+            BuildEndings(player);
+            SliceKit.SaveMeshes();
             BakeNavMesh(inspector);
             CheckDoorSwings();
 
@@ -282,8 +301,8 @@ namespace CheckoutDay6.Editor
             for (int i = 0; i < tilesX; i++)
                 for (int j = 0; j < tilesZ; j++)
                 {
-                    // Over the flight that goes up there is no ceiling; BuildStairs closes the shaft.
-                    if (i == 3 && j < 2) continue;
+                    // Over the stairs there is no ceiling: they go on up into the hall.
+                    if ((i == 2 || i == 3) && j < 2) continue;
                     Slab($"Ceiling_{i}_{j}", Mathf.Lerp(-7.4f, 7.4f, i / (float)tilesX), Mathf.Lerp(-7.4f, 7.4f, (i + 1) / (float)tilesX),
                         Mathf.Lerp(-10.4f, 10.4f, j / (float)tilesZ), Mathf.Lerp(-10.4f, 10.4f, (j + 1) / (float)tilesZ), H, H + 0.25f, ceiling, false, roof);
                 }
@@ -292,7 +311,7 @@ namespace CheckoutDay6.Editor
 
             // Exterior. "Left" of a wall is the side to your left walking from the first point to the second.
             Wall(-7.2f, -10.2f, -7.2f, -5.2f, N, D, true, false, WindowAt(2.5f));
-            Wall(-7.2f, -5.2f, -7.2f, 5.2f, N, C, false, false, WindowAt(3.2f), WindowAt(7.2f));
+            Wall(-7.2f, -5.2f, -7.2f, 5.2f, N, C, false, false, LiftAt(1.1f), WindowAt(3.2f), WindowAt(7.2f));
             Wall(-7.2f, 5.2f, -7.2f, 10.2f, N, G, false, true, WindowAt(2.6f));
             Wall(7.2f, -10.2f, 7.2f, -5.2f, S, K, true, false);
             Wall(7.2f, -5.2f, 7.2f, -1.4f, C, K, false, false, DoorAt(1.3f));
@@ -356,20 +375,20 @@ namespace CheckoutDay6.Editor
             foreach (var op in openings.OrderBy(o => o.S))
             {
                 float s0 = op.S - op.W * 0.5f, s1 = op.S + op.W * 0.5f;
-                if (s0 > cursor) WallPiece(go.transform, cursor, s0, 0f, H, left, right);
+                if (s0 > cursor) WallPiece(go.transform, cursor, s0, 0f, _h, left, right);
                 if (op.Window)
                 {
                     WallPiece(go.transform, s0, s1, 0f, SillH, left, right);
-                    WallPiece(go.transform, s0, s1, SillH + WinH, H, left, right);
+                    WallPiece(go.transform, s0, s1, SillH + WinH, _h, left, right);
                     WindowFrame(go.transform, op.S);
                 }
                 else
                 {
-                    WallPiece(go.transform, s0, s1, DoorH + Frame, H, left, right);
+                    WallPiece(go.transform, s0, s1, op.Top > 0f ? op.Top : DoorH + Frame, _h, left, right);
                 }
                 cursor = s1;
             }
-            if (cursor < end) WallPiece(go.transform, cursor, end, 0f, H, left, right);
+            if (cursor < end) WallPiece(go.transform, cursor, end, 0f, _h, left, right);
         }
 
         private static void WallPiece(Transform wall, float x0, float x1, float y0, float y1, Finish left, Finish right)
@@ -407,8 +426,8 @@ namespace CheckoutDay6.Editor
                 float depth = wainscot ? 0.036f : 0.02f;
                 SliceKit.Piece("Baseboard", wall, new Vector3(mid, 0.055f, side * (face + depth * 0.5f)), new Vector3(len, 0.11f, depth), f.Trim);
             }
-            if (f.Crown && y1 > H - 0.01f)
-                SliceKit.Piece("Crown", wall, new Vector3(mid, H - 0.04f, side * (face + 0.02f)), new Vector3(len, 0.08f, 0.04f), f.Trim);
+            if (f.Crown && y1 > _h - 0.01f)
+                SliceKit.Piece("Crown", wall, new Vector3(mid, _h - 0.04f, side * (face + 0.02f)), new Vector3(len, 0.08f, 0.04f), f.Trim);
         }
 
         private static void WindowFrame(Transform wall, float s)
@@ -1354,6 +1373,8 @@ namespace CheckoutDay6.Editor
             fpc.Arms = BuildViewArms(camGo.transform, cam, fpc, torch);
             SliceKit.SetLayerRecursive(_crowbarView.gameObject, 2);
             actions.Crowbar = _crowbarView;
+            SliceKit.SetLayerRecursive(_cardView.gameObject, 2);
+            actions.Card = _cardView;
             return fpc;
         }
 
@@ -2125,6 +2146,7 @@ namespace CheckoutDay6.Editor
             gm.Player = player;
             BuildAudio(go);
             BuildStoryAudio(go.GetComponent<GameAudio>());
+            BuildSixthAudio(go.GetComponent<GameAudio>());
             BuildDirector(go, player);
             var hud = go.AddComponent<GameHUD>();
             hud.Player = player;
@@ -2382,8 +2404,8 @@ namespace CheckoutDay6.Editor
             settings.voxelSize = 0.075f;
             settings.minRegionArea = 2f;
 
-            // Both floors and the stairs between them.
-            var bounds = new Bounds(new Vector3(3.2f, -0.4f, 0f), new Vector3(22.4f, 6.4f, 22f));
+            // Three floors, the stairs between them, and the front step.
+            var bounds = new Bounds(new Vector3(3.2f, 1.45f, 0.5f), new Vector3(22.4f, 10.1f, 23f));
             var sources = new List<NavMeshBuildSource>();
             UnityEngine.AI.NavMeshBuilder.CollectSources(bounds, 1, NavMeshCollectGeometry.PhysicsColliders, 0, NavIgnore, sources);
             var data = UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
@@ -2415,7 +2437,7 @@ namespace CheckoutDay6.Editor
             foreach (var s in UnityEngine.Object.FindObjectsByType<HidingSpot>(FindObjectsSortMode.None)) Reach("check point of " + s.name, s.CheckPoint.position);
             foreach (Transform m in _marks) {
                 if (m.name.StartsWith("Mark_")) Reach(m.name, m.position);
-                else if (m.name.StartsWith("Haunt_") || m.name == "PatrolNightFive")
+                else if (m.name.StartsWith("Haunt_") || m.name.StartsWith("Patrol"))
                     foreach (Transform p in m) Reach(m.name + "/" + p.name, p.position);
             }
             // Nothing may stand where the player steps out of a hiding spot.
@@ -2442,7 +2464,7 @@ namespace CheckoutDay6.Editor
             var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
             int n = 0;
             string only = ArgValue("-ckViews");
-            _viewPhase = (StoryPhase)(-1);
+            _viewPhase = null;
             foreach (Transform v in views.transform)
             {
                 if (only != null && !only.Split(',').Any(o => v.name.StartsWith(o))) continue;
@@ -2492,6 +2514,7 @@ namespace CheckoutDay6.Editor
             cam.targetTexture = null;
             rt.Release();
             Report.AppendLine($"{n} editor views rendered");
+            if (only == null || only.Split(',').Contains("END")) RenderEndings(outDir);
 
             // The title screen's set, dressed and filmed with its own camera.
             DressForView("title");

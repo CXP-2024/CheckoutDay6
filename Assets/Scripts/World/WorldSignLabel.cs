@@ -17,7 +17,10 @@ namespace CheckoutDay6
         private static Font _sharedOsFont;
         private static Material _sharedDepthTestedMat;
 
-        private void Start()
+        private void Start() => Refresh();
+
+        /// <summary>Put up what the label says now.</summary>
+        public void Refresh()
         {
             var tm = GetComponent<TextMesh>();
             if (tm == null) return;

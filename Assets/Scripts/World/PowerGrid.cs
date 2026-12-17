@@ -21,6 +21,9 @@ namespace CheckoutDay6
         public Transform RepairPoint;
         public Transform Box;
 
+        /// <summary>How long the nurse is at the box before it is right again.</summary>
+        public float RepairSeconds = 6f;
+
         public bool IsCut { get; private set; }
         public int TimesCut { get; private set; }
 
@@ -37,6 +40,18 @@ namespace CheckoutDay6
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+        }
+
+        /// <summary>The box has more than one circuit in it. Tonight this is the one that matters.</summary>
+        public void Serve(PowerCircuit other)
+        {
+            if (other == null || IsCut) return;
+            Lights = other.Lights;
+            Glows = other.Glows;
+            LockLamp = other.LockLamp;
+            Emergency = other.Emergency;
+            RepairSeconds = other.RepairSeconds;
+            _lampDead = false;
         }
 
         /// <summary>The line is overloaded: the lamps sag, and then it goes.</summary>

@@ -34,6 +34,8 @@ namespace CheckoutDay6
             {
                 case StoryPhase.DayFive: return new DayFive();
                 case StoryPhase.NightFive: return new NightFive();
+                case StoryPhase.DaySix: return new DaySix();
+                case StoryPhase.LastHour: return new LastHour();
                 default: return new NightFour();
             }
         }
@@ -45,6 +47,14 @@ namespace CheckoutDay6
         /// <summary>The hour it starts at, in seconds since midnight.</summary>
         public abstract int ClockStart { get; }
         public virtual bool IsNight => true;
+        /// <summary>What the clocks say, in seconds since midnight. They need not keep pace with the player.</summary>
+        public virtual float ClockNow(float elapsed) => ClockStart + Mathf.Max(0f, elapsed);
+        /// <summary>How long is left, where that matters; empty where it does not.</summary>
+        public virtual string Countdown => "";
+        /// <summary>How near the end is, 0..1: the HUD stops being quiet about it.</summary>
+        public virtual float Urgency => 0f;
+        /// <summary>Something is wrong with the player's own head, 0..1.</summary>
+        public virtual float Spell => 0f;
 
         // ---- what to do ----
         public abstract string Objective { get; }
@@ -63,8 +73,8 @@ namespace CheckoutDay6
         public virtual bool DoorUsed(DoorInteractable door) => false;
         public virtual string NpcPrompt(Npc npc) => "";
         public virtual void NpcUsed(Npc npc) { }
-        public virtual string PropPrompt(StoryProp prop) => "";
-        public virtual void PropUsed(StoryProp prop) { }
+        public virtual string PropPrompt(StoryProp prop) => GoodsLift.Instance != null ? GoodsLift.Instance.Prompt(prop.Id) : "";
+        public virtual void PropUsed(StoryProp prop) => GoodsLift.Instance?.Use(prop);
         public virtual void NoteClosed(NoteInteractable note) { }
         public virtual void ItemPicked(ItemId item) { }
 
@@ -82,6 +92,16 @@ namespace CheckoutDay6
         public abstract string[] EndNotes { get; }
         public virtual string[] EndLast => new[] { "接班的人：", "——没有人来。" };
         public virtual string EndHint => "天亮了";
+
+        /// <summary>Decided in a conversation by the bed: on to the next page, lying down.</summary>
+        protected void LieDownAndEnd()
+        {
+            if (!G.EndPhase()) return;
+            foreach (var bed in Object.FindObjectsByType<BedInteractable>(FindObjectsSortMode.None))
+                if (bed.Pillow != null && Vector3.Distance(bed.transform.position, P.transform.position) < 3f) { P.Actions.PlayLieDown(bed.Pillow); return; }
+        }
+
+        protected void Noise(Vector3 at, float radius) => SoundEmitter.Emit(at, radius, SoundCategory.PlayerDoorOrProp, P.gameObject);
 
         protected static DoorInteractable Door(string name)
         {
@@ -102,6 +122,12 @@ namespace CheckoutDay6
         {
             foreach (var n in Object.FindObjectsByType<Npc>(FindObjectsSortMode.None)) if (n.Id == id) return n;
             return null;
+        }
+
+        protected static string Until(float seconds)
+        {
+            int m = Mathf.Max(0, Mathf.CeilToInt(seconds / 60f));
+            return m >= 60 ? (m % 60 == 0 ? $"{m / 60} 小时" : $"{m / 60} 小时 {m % 60} 分") : $"{m} 分钟";
         }
 
         protected string[] NightTally => new[]

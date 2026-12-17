@@ -24,10 +24,15 @@ namespace CheckoutDay6
         private static StoryState Past(StoryPhase phase)
         {
             var s = new StoryState { Phase = phase, Stage = NightStage.Complete, HasServiceKey = true, HasSealNotice = true };
-            if (phase != StoryPhase.NightFive) return s;
+            if (phase < StoryPhase.NightFive) return s;
             s.HasKeyring = s.MetButler = s.FedLin = s.TalkedLin = s.HelpedRemoveLights = s.KnowsCircuit = true;
             s.FedZhou = s.TrustMrZhou = s.StainWiped = s.Inventoried = s.SabotagedBreaker = s.RefusedTea = true;
             s.Tool = ToolAction.Stashed;
+            if (phase == StoryPhase.NightFive) return s;
+            s.SawLin = s.TreatmentOpened = s.PowerCutOnce = s.HasControlGroupFile = s.HasInhibitor = s.WroteBlood = true;
+            if (phase == StoryPhase.DaySix) return s;
+            s.Reckoned = s.CheckedRegister = s.LiftRepaired = s.HasKey002 = s.HasKey005 = s.HasOfficeKey = s.KnowsFrontCircuit = true;
+            s.HasInhibitor = false;
             return s;
         }
 
@@ -39,6 +44,11 @@ namespace CheckoutDay6
                 yield return PhaseShots("D5");
                 yield return Jump(Past(StoryPhase.NightFive));
                 yield return PhaseShots("N5");
+                yield break;
+            }
+            if (what == "six" || what == "last" || what == "ends" || what == "tea" || what == "shots6")
+            {
+                yield return LaterOnly(what);
                 yield break;
             }
             if (what == "slips")
@@ -123,6 +133,23 @@ namespace CheckoutDay6
             yield return Slip("n5_h_vial_left", s => s.HasControlGroupFile = true);
             yield return Slip("n5_i_home", s => s.HasInhibitor = true);
             Quiet(false);
+
+            var six = Past(StoryPhase.DaySix);
+            six.HasBadge07 = six.HasCrowbar = true;
+            yield return Begin(six);
+            yield return Slip("d6_a_butler", s => { });
+            yield return Slip("d6_b_work", s => s.Reckoned = true);
+            yield return Slip("d6_c_fuse", s => s.HasFuse = s.CheckedRegister = true);
+            yield return Slip("d6_d_done", s => s.LiftRepaired = s.HasKey002 = s.HasKey005 = s.HasOfficeKey = true);
+
+            yield return Begin(Dusk(true, false, true));
+            Quiet(true);
+            yield return Slip("f6_a_start", s => { });
+            yield return Slip("f6_b_all", s => s.HasCrowbar = s.HasBadge07 = s.HasMasterCard = s.HasInhibitor = true);
+            PowerGrid.Instance.Cut(false);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Slip("f6_c_dark", s => { });
+            yield return Slip("f6_d_out", s => s.DoorForced = true);
         }
 
         private IEnumerator Slip(string name, Action<StoryState> change)
@@ -270,7 +297,7 @@ namespace CheckoutDay6
             foreach (var p in points)
             {
                 float end = Time.time + 8f;
-                while (Time.time < end)
+                while (Time.time < end && !_gm.IsOver)
                 {
                     Vector3 d = Flat(p - _player.transform.position);
                     if (d.magnitude < 0.12f) break;
@@ -690,12 +717,7 @@ namespace CheckoutDay6
             yield return Shot("night_9_end_page");
             _gm.TurnPage();
             yield return Arrive();
-            Check("after the last page there is so far, the title comes back", _gm.AtTitle && _gm.CanContinue);
-            yield return new WaitForSecondsRealtime(3f);
-            yield return Shot("night_9b_title_with_save");
-            _gm.ContinueStory();
-            yield return Arrive();
-            Check("and going back from there picks the night up where it was", !_gm.AtTitle && _gm.Story.Phase == StoryPhase.NightFive && _gm.Story.HasInhibitor && _gm.Story.HasControlGroupFile);
+            Check("the page after night five is the sixth morning, with the sheet and the ampoule along", !_gm.AtTitle && _gm.Story.Phase == StoryPhase.DaySix && _gm.Story.HasInhibitor && _gm.Story.HasControlGroupFile);
         }
 
         // ------------------------------------------------------------------ the loud way

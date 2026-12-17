@@ -68,6 +68,15 @@ namespace CheckoutDay6
         public AudioClip BreakerClack;
         public AudioClip Kettle;
 
+        [Header("The lift, the hall, the front door")]
+        public AudioClip LiftDoor;
+        public AudioClip LiftRide, LiftBell, DeskBell;
+        public AudioClip LockBuzz, Bolts, ReaderNo;
+        public AudioClip FrontDoor, Chain, ShutterSlam, PhoneRing;
+        public AudioClip Alarm;
+        public AudioClip RunBreath;
+        public AudioClip[] Gravel, GlassBreaks, Crashes;
+
         [Header("Day")]
         public AudioClip DayAmbience;
 
@@ -94,7 +103,7 @@ namespace CheckoutDay6
         private float _danger;
         private float _nextBreathAt;
         private float _nextCreakAt;
-        private int _lastStep = -1, _lastBoot = -1;
+        private int _lastStep = -1, _lastBoot = -1, _lastGravel = -1;
         private float _stun;
         private AudioLowPassFilter _lowPass;
         private float _bed, _duck = 1f;
@@ -289,10 +298,11 @@ namespace CheckoutDay6
         /// <summary>Player footstep. Carpet in the corridor swallows most of it.</summary>
         public void PlayFootstep(Vector3 pos, bool sprint, bool crouch)
         {
-            var clip = Pick(Steps, ref _lastStep);
+            bool known = Physics.Raycast(pos + Vector3.up * 0.3f, Vector3.down, out var hit, 1f, 1, QueryTriggerInteraction.Ignore);
+            bool outside = known && hit.collider.name.StartsWith("Ground_");
+            var clip = outside && Gravel != null && Gravel.Length > 0 ? Pick(Gravel, ref _lastGravel) : Pick(Steps, ref _lastStep);
             if (clip == null) return;
-            bool carpet = Physics.Raycast(pos + Vector3.up * 0.3f, Vector3.down, out var hit, 1f, 1, QueryTriggerInteraction.Ignore) &&
-                          hit.collider.name.StartsWith("Floor_Corridor");
+            bool carpet = known && hit.collider.name.StartsWith("Floor_Corridor");
             float volume = sprint ? 0.75f : (crouch ? 0.12f : 0.38f);
             float pitch = sprint ? 1.05f : 0.95f;
             if (carpet)
@@ -397,6 +407,64 @@ namespace CheckoutDay6
         }
 
         public void PlayKettle(Vector3 pos) => PlayAt(Kettle, pos, 0.9f, 0f, 14f);
+
+        // ------------------------------------------------------------------ the lift and the front door
+
+        public void PlayLiftDoor(Vector3 pos) => PlayAt(LiftDoor, pos, 0.8f, 0.03f, 20f);
+        public void PlayLiftBell(Vector3 pos) => PlayAt(LiftBell, pos, 0.6f, 0f, 18f);
+
+        /// <summary>The motor, for as long as it runs: all round whoever is in the cabin, behind a wall for anyone else.</summary>
+        public void PlayLiftRide(Vector3 pos, float seconds, bool inside)
+        {
+            if (LiftRide == null) return;
+            var go = new GameObject("LiftRide");
+            go.transform.position = pos;
+            var s = go.AddComponent<AudioSource>();
+            s.clip = LiftRide;
+            s.loop = true;
+            s.spatialBlend = inside ? 0f : 1f;
+            s.dopplerLevel = 0f;
+            s.rolloffMode = AudioRolloffMode.Linear;
+            s.minDistance = 1.5f;
+            s.maxDistance = 22f;
+            s.volume = inside ? 0.55f : 0.8f;
+            s.Play();
+            Destroy(go, seconds);
+        }
+
+        public void PlaySwitch(Vector3 pos) => PlayAt(SwitchOn, pos, 0.7f, 0.04f, 12f, 0.8f);
+        public void PlayPhone(Vector3 pos) => PlayAt(PhoneRing, pos, 0.75f, 0f, 16f);
+        public void PlayLockBuzz(Vector3 pos) => PlayAt(LockBuzz, pos, 0.8f, 0f, 16f);
+        public void PlayReaderNo(Vector3 pos) => PlayAt(ReaderNo, pos, 0.6f, 0f, 10f);
+        public void PlayBolts(Vector3 pos) => PlayAt(Bolts, pos, 1f, 0f, 34f);
+        public void PlayFrontDoor(Vector3 pos) => PlayAt(FrontDoor, pos, 1f, 0.02f, 34f, 0.9f);
+        public void PlayChain(Vector3 pos) => PlayAt(Chain, pos, 0.9f, 0.04f, 22f);
+        public void PlayShutter(Vector3 pos) => PlayAt(ShutterSlam, pos, 1f, 0.02f, 40f);
+        public void PlayGlassBreak(Vector3 pos) => PlayAt(Any(GlassBreaks), pos, 1f, 0.05f, 60f, 0.8f);
+        public void PlayCrash(Vector3 pos) => PlayAt(Any(Crashes), pos, 1f, 0.06f, 60f, 0.9f);
+        /// <summary>The player's own lungs.</summary>
+        public void PlayRunBreath(float volume) => Ui(RunBreath, volume);
+
+        private AudioSource _alarm;
+
+        /// <summary>The house alarm: in every corridor at once, and not loud enough to hide anything.</summary>
+        public void SetAlarm(bool on)
+        {
+            if (!on) { if (_alarm != null) _alarm.Stop(); return; }
+            if (Alarm == null) return;
+            if (_alarm == null) { _alarm = NewSource(true, 0.16f); _alarm.clip = Alarm; }
+            if (!_alarm.isPlaying) _alarm.Play();
+        }
+
+        /// <summary>Everything that belongs to the building stops; what comes next has its own sound.</summary>
+        public void Hush()
+        {
+            SetAlarm(false);
+            SetDanger(0f);
+            AmbienceVolume = 0f;
+            _heart.Stop();
+            _breath.Stop();
+        }
 
         // ------------------------------------------------------------------ interface
 

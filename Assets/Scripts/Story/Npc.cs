@@ -17,6 +17,8 @@ namespace CheckoutDay6
         public Quaternion JawShut = Quaternion.identity;
         /// <summary>A point on the face, for the player to look at.</summary>
         public Transform Face;
+        /// <summary>What they look at while nobody is talking to them: something in their own lap, say.</summary>
+        public Transform Gaze;
         /// <summary>Animator state held while nobody is talking to them, and while they speak.</summary>
         public string Rest = "Rest", Speaking = "Talk";
         /// <summary>0 = never looks up, 1 = follows the player with the whole head.</summary>
@@ -126,9 +128,10 @@ namespace CheckoutDay6
         private void LateUpdate()
         {
             if (Head == null || _eyes == null) return;
-            Vector3 to = _eyes.position - Head.position;
+            bool away = Gaze != null && Time.time > _speakUntil + 0.8f;
+            Vector3 to = (away ? Gaze.position : _eyes.position) - Head.position;
             float off = Vector3.Angle(Vector3.ProjectOnPlane(transform.forward, Vector3.up), Vector3.ProjectOnPlane(to, Vector3.up));
-            bool notice = to.magnitude < NoticeRange && off < 100f;
+            bool notice = away || (to.magnitude < NoticeRange && off < 100f);
             _look = Mathf.MoveTowards(_look, notice ? Attention : 0f, Time.deltaTime * 1.5f);
             if (_look > 0.001f && Face != null)
             {
@@ -136,7 +139,7 @@ namespace CheckoutDay6
                 Vector3 forward = Face.forward;
                 Quaternion.FromToRotation(forward, to.normalized).ToAngleAxis(out float angle, out Vector3 axis);
                 if (angle > 180f) angle -= 360f;
-                var swing = Quaternion.AngleAxis(Mathf.Clamp(angle, -48f, 48f) * Mathf.SmoothStep(0f, 1f, _look), axis);
+                var swing = Quaternion.AngleAxis(Mathf.Clamp(angle, away ? -34f : -48f, away ? 34f : 48f) * Mathf.SmoothStep(0f, 1f, _look), axis);
                 _lookNow = Quaternion.Slerp(_lookNow, swing, 1f - Mathf.Exp(-Time.deltaTime * 6f));
                 Head.rotation = _lookNow * Head.rotation;
             }

@@ -154,6 +154,15 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 - OpenGameArt（CC0）：电闸（CleytonKauffman）、机器停转（Cough-E）、杯子（TinyWorlds）、金属与木头撞击（rubberduck）、梯子（BMacZero）、感染者的低吼与叫声（artisticdude，Zombies Sound Pack）
 - Wikimedia Commons：留声机 *Homesick*（Ted Lewis and his Band，公有领域）；**抽泣声 `weeping.ogg`：Woman crying，作者 bulbastre，CC BY 3.0，<https://commons.wikimedia.org/wiki/File:Woman_crying.ogg>，必须署名**
 
+### 第六日的音效（同一目录）
+
+由同一个脚本的 `day_six()` 裁剪，约 30 个文件：
+
+- BigSoundBank（CC0）：货梯运行、前台的铃、电锁与读卡器、警报、铁链、正门、闸门落下、喘息、窗外的风、电话铃
+- OpenGameArt（CC0）：货梯门、到站铃、插销的绞盘与撞击、钟的滴答、玻璃碎裂、金属撞击
+- Nox Sound（CC0）：碎石脚步
+- **结局配乐 `ending_theme.mp3`："Peaceful Desolation"，Kevin MacLeod（incompetech.com），CC BY 4.0，<https://creativecommons.org/licenses/by/4.0/>，必须署名**
+
 ### 做过的处理
 
 - `doors_and_props/` 的 15 个文件原始录音很轻，统一做了峰值归一化（最多放大 6 倍）。

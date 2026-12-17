@@ -21,7 +21,9 @@ namespace CheckoutDay6
         Keyring,
         Badge07,
         Crowbar,
-        Inhibitor
+        Inhibitor,
+        Fuse,
+        MasterCard
     }
 
     /// <summary>
@@ -59,6 +61,9 @@ namespace CheckoutDay6
         [System.NonSerialized] public bool PauseSubpage;
         public bool IsReadingNote { get; private set; }
         public bool IsEnded { get; private set; }
+        /// <summary>The last pictures are running; the page they lead to is not up yet.</summary>
+        public bool InEnding { get; private set; }
+        public bool IsOver => IsEnded || InEnding;
         public bool IsDead => Player != null && Player.IsDead;
         public string DeathReason { get; private set; } = "";
         public string NoteTitle { get; private set; } = "";
@@ -72,7 +77,7 @@ namespace CheckoutDay6
         public bool NoteWillBeKept => _openNote != null && _openNote.TakenAfterRead && !IsConsumed(_openNote.PersistId);
 
         /// <summary>Player input (move, look, interact) is ignored while this is true.</summary>
-        public bool InputBlocked => AtTitle || IsPaused || IsReadingNote || IsEnded || IsDead || Talk.Active || Blackout > 0.5f || _sinceStart < 1.2f;
+        public bool InputBlocked => AtTitle || IsPaused || IsReadingNote || IsOver || IsDead || Talk.Active || Blackout > 0.5f || _sinceStart < 1.2f;
 
         public bool IsNight => Chapter.IsNight;
         /// <summary>The screen dipped to black for a moment while something is done off it.</summary>
@@ -193,6 +198,13 @@ namespace CheckoutDay6
             {
                 if (DeathAge > 1.6f && GameInput.GetRestartPressed()) { GameAudio.Instance?.PlayMenuConfirm(true); RestartNight(false); }
                 else if (DeathAge > 3.4f && GameInput.GetPausePressed()) { GameAudio.Instance?.PlayMenuConfirm(false); ReturnToTitle(); }
+                return;
+            }
+
+            if (InEnding)
+            {
+                // Seen before, or seen enough.
+                if (GameInput.GetPausePressed() && EndingStage.Instance != null) EndingStage.Instance.Hurry();
                 return;
             }
 
@@ -379,7 +391,14 @@ namespace CheckoutDay6
 
         public bool TryCompleteNight()
         {
-            if (Talk.Active || !Chapter.TryBed()) return false;
+            if (Talk.Active || IsOver || !Chapter.TryBed()) return false;
+            return EndPhase();
+        }
+
+        /// <summary>Over to the page this phase ends on.</summary>
+        public bool EndPhase()
+        {
+            if (IsOver) return false;
             IsEnded = true;
             if (Player != null) Story.Medkits = Player.Medkits;
             // From here on, coming back means waking up in the next phase.
@@ -387,10 +406,46 @@ namespace CheckoutDay6
             return true;
         }
 
+        /// <summary>It is over, one way or another: a few pictures, and the page.</summary>
+        public void Finish(Ending ending)
+        {
+            if (IsOver || IsDead) return;
+            InEnding = true;
+            Story.Ending = (int)ending;
+            if (Player != null)
+            {
+                Player.Actions?.Abort();
+                Player.SetFlashlight(false);
+            }
+            ClearLine();
+            StorySave.MarkEnding(ending);
+            // A finished story is picked up again at the last moment it was still open.
+            if (!string.IsNullOrEmpty(Story.Dusk))
+            {
+                var dusk = JsonUtility.FromJson<StoryState>(Story.Dusk);
+                if (dusk != null) StorySave.Commit(dusk);
+            }
+            GameAudio.Instance?.SetDanger(0f);
+            StartCoroutine(RunEnding(ending));
+        }
+
+        private System.Collections.IEnumerator RunEnding(Ending ending)
+        {
+            while (Blackout < 1f) { Blackout = Mathf.MoveTowards(Blackout, 1f, Time.deltaTime * 1.1f); yield return null; }
+            if (EndingStage.Instance != null) yield return EndingStage.Instance.Play(ending);
+            InEnding = false;
+            IsEnded = true;
+            // The last picture stays up, dark, behind the page.
+            EndFade = 0.8f;
+            Blackout = 0f;
+        }
+
+        public void SetBlackout(float amount) => Blackout = Mathf.Clamp01(amount);
+
         /// <summary>On from the page a phase ends on: the next one, or the title if this is as far as it goes.</summary>
         public void TurnPage()
         {
-            if (!Chapter.Next.HasValue) { ReturnToTitle(); return; }
+            if (!Chapter.Next.HasValue && Story.Ending == 0) { ReturnToTitle(); return; }
             s_titleSeen = true;
             s_fromCheckpoint = true;
             Reload();

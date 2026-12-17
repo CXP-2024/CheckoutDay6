@@ -9,16 +9,17 @@ namespace CheckoutDay6
     /// </summary>
     public class PhaseOnly : MonoBehaviour
     {
-        public bool NightFour, DayFive, NightFive;
-        /// <summary>Name of a StoryState flag this also needs, or empty. "!Name" asks for the opposite.</summary>
+        public bool NightFour, DayFive, NightFive, DaySix, LastHour;
+        /// <summary>Name of a StoryState flag this also needs, or empty. "!Name" asks for the opposite, "A&B" for both.</summary>
         public string Flag = "";
 
         public bool Wanted(StoryState s)
         {
-            bool phase = s.Phase == StoryPhase.NightFour ? NightFour : s.Phase == StoryPhase.DayFive ? DayFive : NightFive;
+            bool phase = s.Phase == StoryPhase.NightFour ? NightFour : s.Phase == StoryPhase.DayFive ? DayFive
+                : s.Phase == StoryPhase.NightFive ? NightFive : s.Phase == StoryPhase.DaySix ? DaySix : LastHour;
             if (!phase) return false;
             if (string.IsNullOrEmpty(Flag)) return true;
-            return Flag[0] == '!' ? !s.Flag(Flag.Substring(1)) : s.Flag(Flag);
+            return s.Flag(Flag);
         }
     }
 }

@@ -14,6 +14,8 @@ namespace CheckoutDay6
         public VolumeProfile Grade;
         /// <summary>What the windows look out on: the dark, or fog with the sun somewhere in it.</summary>
         public Color Outside = Color.black;
+        /// <summary>Or a real sky, where there is light enough to see one.</summary>
+        public Material Sky;
     }
 
     /// <summary>
@@ -39,7 +41,8 @@ namespace CheckoutDay6
             var gm = GameManager.Instance;
             if (gm == null) return;
             Show(gm.Story);
-            ApplyLook(gm.Story.Phase);
+            if (gm.Story.Phase == StoryPhase.LastHour && gm.Story.AlarmOn) ApplyLook(Alarm);
+            else ApplyLook(gm.Story.Phase);
         }
 
         private void OnDestroy()
@@ -64,7 +67,15 @@ namespace CheckoutDay6
         public void ApplyLook(StoryPhase phase)
         {
             if (Looks == null || (int)phase >= Looks.Length) return;
-            var look = Looks[(int)phase];
+            ApplyLook(Looks[(int)phase]);
+        }
+
+        /// <summary>After this the last hour is lit by what runs on batteries.</summary>
+        public PhaseLook Alarm;
+
+        public void ApplyLook(PhaseLook look)
+        {
+            if (look == null) return;
             if (Atmosphere != null)
             {
                 Atmosphere.Ambient = look.Ambient;
@@ -73,7 +84,15 @@ namespace CheckoutDay6
             RenderSettings.fogColor = look.Fog;
             RenderSettings.fogDensity = look.FogDensity;
             if (Grade != null && look.Grade != null) Grade.sharedProfile = look.Grade;
-            if (PlayerCamera != null) PlayerCamera.backgroundColor = look.Outside;
+            if (PlayerCamera != null) Open(PlayerCamera, look);
+        }
+
+        /// <summary>What a camera sees past the last wall.</summary>
+        public static void Open(Camera cam, PhaseLook look)
+        {
+            cam.backgroundColor = look.Outside;
+            cam.clearFlags = look.Sky != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+            if (look.Sky != null) RenderSettings.skybox = look.Sky;
         }
     }
 }

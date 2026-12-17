@@ -50,12 +50,15 @@ namespace CheckoutDay6.Editor
             _fClinic = new Finish { Wall = clinicWall, Wainscot = clinicTile, WainscotH = 1.5f, Trim = _enamel, Baseboard = true };
         }
 
-        private static PhaseOnly When(GameObject go, bool night4, bool day5, bool night5, string flag = "")
+        /// <summary>Unless said otherwise the sixth morning is like the fifth, and the last hour like the night before it.</summary>
+        private static PhaseOnly When(GameObject go, bool night4, bool day5, bool night5, string flag = "", bool? day6 = null, bool? last = null)
         {
             var p = go.AddComponent<PhaseOnly>();
             p.NightFour = night4;
             p.DayFive = day5;
             p.NightFive = night5;
+            p.DaySix = day6 ?? day5;
+            p.LastHour = last ?? night5;
             p.Flag = flag;
             return p;
         }
@@ -111,7 +114,7 @@ namespace CheckoutDay6.Editor
             Wall(-7.2f, -5.2f, -2.4f, -5.2f, B, N, true, false);
             Wall(-2.4f, -5.2f, 2.4f, -5.2f, B, R, false, false, DoorAt(2.4f, 1.2f));
             Wall(2.4f, -5.2f, 7.2f, -5.2f, B, N, false, true);
-            Wall(-7.2f, -5.2f, -7.2f, 3f, N, B, false, true);
+            Wall(-7.2f, -5.2f, -7.2f, 3f, N, B, false, true, LiftAt(1.1f));
             Wall(7.2f, -5.2f, 7.2f, 3f, B, N, false, true);
             Wall(-7.2f, 3f, 7.2f, 3f, N, B, false, false);
             Wall(-7.2f, -3f, 7.2f, -3f, B, B, false, false, DoorAt(3.1f), DoorAt(8.4f), DoorAt(12.5f));
@@ -147,32 +150,23 @@ namespace CheckoutDay6.Editor
         private static void BuildStairs(Finish R)
         {
             var wallMat = R.Wall;
-            // Landings: at the floor, half-way down, at the bottom, and one half-way up that nobody reaches tonight.
+            // Landings: at the floor, half-way down and at the bottom. What goes up is in BuildUpperStairs.
             Slab("Stair_Lobby", -2.3f, 2.3f, StairTop, -5.2f, -0.2f, 0f, _stairStone);
             Slab("Stair_MidDown", -2.3f, 2.3f, -10.1f, StairMid, -StairRise - 0.2f, -StairRise, _stairStone);
             Slab("Stair_Foot", -2.3f, 2.3f, StairTop, -5.2f, Below - 0.2f, Below, _stairStone);
-            Slab("Stair_MidUp", Spine, 2.3f, -10.1f, StairMid, StairRise - 0.2f, StairRise, _stairStone);
             Flight("Stair_A", -StairX, -Spine, StairTop, 0f, StairMid, -StairRise);
             Flight("Stair_B", Spine, StairX, StairMid, -StairRise, StairTop, Below);
             Flight("Stair_C", Spine, StairX, StairTop, 0f, StairMid, StairRise);
 
             // The spine between the flights is solid from bottom to top: from either flight the
             // other cannot be seen, only heard.
-            var spine = Plain("Stair_Spine", -Spine, Spine, StairMid, StairTop, Below, 5.9f, wallMat);
-            spine.AddComponent<SoundBlocker>().Transmission = 0.6f;
-            Plain("Stair_SpineUp", -Spine, Spine, -10.1f, StairMid, StairRise - 0.2f, 5.9f, wallMat);
+            BuildUpperStairs(wallMat);
             // Under the first flight, at the bottom: closed off, with a service grating in it.
             Plain("Stair_Under", -2.3f, -Spine, StairTop - 0.1f, StairTop, Below, -0.2f, wallMat);
             // The band of structure between the two floors.
             Plain("Band_W", -2.5f, -2.3f, -10.3f, -5.1f, -0.42f, 0.001f, wallMat);
             Plain("Band_E", 2.3f, 2.5f, -10.3f, -5.1f, -0.42f, 0.001f, wallMat);
             Plain("Band_S", -2.3f, 2.3f, -10.3f, -10.1f, -0.42f, 0.001f, wallMat);
-            // Up the right-hand side the well goes on past the ceiling.
-            Plain("Shaft_E", 2.3f, 2.5f, -10.3f, -5.1f, H, 5.9f, wallMat);
-            Plain("Shaft_S", -0.1f, 2.4f, -10.3f, -10.1f, H, 5.9f, wallMat);
-            Plain("Shaft_N", -0.1f, 2.4f, -5.3f, -5.1f, H, 5.9f, wallMat);
-            Plain("Shaft_W", -0.1f, 0f, StairTop, -5.2f, H, 5.9f, wallMat);
-            Plain("Shaft_Cap", -0.3f, 2.6f, -10.4f, -5.0f, 5.9f, 6.1f, _cap);
 
             // Handrails along the outer walls.
             void Rail(string railName, float x, float z0, float y0, float z1, float y1)
@@ -185,26 +179,8 @@ namespace CheckoutDay6.Editor
             Rail("Rail_A", -StairX + 0.09f, StairTop, 0f, StairMid, -StairRise);
             Rail("Rail_B", StairX - 0.09f, StairMid, -StairRise, StairTop, Below);
             Rail("Rail_C", StairX - 0.09f, StairTop, 0f, StairMid, StairRise);
+            Rail("Rail_D", -StairX + 0.09f, StairMid, StairRise, StairTop, Above);
 
-            // The way up to the hall: a barred gate with a chain through it.
-            var gate = new GameObject("Gate_Up").transform;
-            gate.SetParent(_geo, false);
-            gate.position = new Vector3((Spine + StairX) * 0.5f, 0f, StairTop + 0.06f);
-            float gw = StairX - Spine;
-            foreach (float y in new[] { 0.12f, 1.1f, 2.32f }) SliceKit.Piece("Bar", gate, new Vector3(0f, y, 0f), new Vector3(gw, 0.045f, 0.04f), _iron);
-            for (int i = 0; i <= 15; i++)
-                Round("Upright", gate, new Vector3(-gw * 0.5f + 0.03f + i * (gw - 0.06f) / 15f, 1.18f, 0f), 0.03f, 2.36f, _iron);
-            Made("brassware", "Padlock", gate, new Vector3(0.05f, 1.0f, 0.05f), Quaternion.Euler(0f, 0f, 4f), null, "Lock");
-            for (int i = 0; i < 7; i++)
-            {
-                // Slack between two bars, every other link turned on edge.
-                var at = new Vector3(0.05f + (i - 3) * 0.043f, 1.145f - Mathf.Sin(i / 6f * Mathf.PI) * 0.06f, 0.045f);
-                Made("brassware", "ChainLink", gate, at, Quaternion.Euler(0f, 0f, 90f + (i - 3) * 12f) * Quaternion.Euler(0f, i % 2 * 90f, 0f), null, "Link");
-            }
-            var gb = gate.gameObject.AddComponent<BoxCollider>();
-            gb.center = new Vector3(0f, 1.2f, 0f);
-            gb.size = new Vector3(gw, 2.4f, 0.1f);
-            Inspect(gate.gameObject, "（铁门上缠着链子。上面是门厅，再往外就是大门。隔着栏杆，能听见风。）", "通往一楼的铁门");
         }
 
         private static void Flight(string name, float x0, float x1, float z0, float y0, float z1, float y1)
@@ -369,8 +345,8 @@ namespace CheckoutDay6.Editor
         {
             // ---- 002: kept dark on the window side, tidy, three lamps burning at seven in the morning
             var bed002 = SliceKit.Prop("vintage_day_bed", _props, new Vector3(-6.05f, 0f, 9.6f), 180f);
-            When(Curtains(-7.08f, 7.8f, 90f, 0.02f), true, true, false);
-            When(Curtains(-7.08f, 7.8f, 90f, 0.7f), false, false, true);
+            When(Curtains(-7.08f, 7.8f, 90f, 0.02f), true, true, false, "", false);
+            When(Curtains(-7.08f, 7.8f, 90f, 0.7f), false, false, true, "", true);
             var stand = SliceKit.Prop("painted_wooden_nightstand", _props, new Vector3(-4.6f, 0f, 9.78f), 180f);
             var table = SliceKit.Prop("side_table_01", _props, new Vector3(-6.4f, 0f, 6.5f), 90f, 1.15f);
             SliceKit.Prop("Rockingchair_01", _props, new Vector3(-4.35f, 0f, 6.35f), 320f);
@@ -418,7 +394,7 @@ namespace CheckoutDay6.Editor
                 m.transform.position = new Vector3(-4.62f + i * 0.045f, 1.25f - i * 0.02f, 5.303f);
                 m.transform.rotation = Quaternion.Euler(0f, 0f, 9f + i * 2f);
             }
-            When(wreck, false, false, true);
+            When(wreck, false, false, true, "", true);
 
             // ---- 005: seen only through a hand's width of door. Everything movable is stacked by it.
             var pile = new GameObject("005").transform;
@@ -485,7 +461,7 @@ namespace CheckoutDay6.Editor
             pick.PersistId = "badge07";
             pick.Carried = card;
             pick.GripSize = 0.008f;
-            When(badge.gameObject, false, true, true, "StainWiped");
+            When(badge.gameObject, false, true, true, "StainWiped", false, false);
         }
 
         // ------------------------------------------------------------------ dining room
@@ -527,7 +503,7 @@ namespace CheckoutDay6.Editor
             float side = 0.95f;
             var morning = new GameObject("Dining_Morning").transform;
             morning.SetParent(_dyn, false);
-            When(morning.gameObject, false, true, false);
+            When(morning.gameObject, false, true, false, "", false);
             Breakfast("002", new Vector3(7.62f, side, -7.32f), 90f).SetParent(morning, true);
             Breakfast("005", new Vector3(7.62f, side, -6.62f), 90f).SetParent(morning, true);
             var cup = new GameObject("Tea").transform;
@@ -556,11 +532,11 @@ namespace CheckoutDay6.Editor
             var chandelier = HangCeiling("Chandelier_01", r, 11f, -5.9f, 1f);
             // Its own light hangs among its arms and would print them, a metre wide, on the ceiling.
             foreach (var part in chandelier.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = ShadowCastingMode.Off;
-            When(chandelier, false, false, true);
+            When(chandelier, false, false, true, "", true);
             // The same one, burning.
             var lit = HangCeiling("Chandelier_01", r, 11f, -5.9f, 1f);
             lit.name = "Chandelier_Lit";
-            When(lit, false, true, false);
+            When(lit, false, true, false, "", false);
             foreach (var part in lit.GetComponentsInChildren<Renderer>())
             {
                 part.shadowCastingMode = ShadowCastingMode.Off;
@@ -631,7 +607,7 @@ namespace CheckoutDay6.Editor
             // Short of the real front, so that what stands on the shelf can be reached past it.
             fb.center = new Vector3(0f, 0.93f, -0.05f);
             fb.size = new Vector3(0.72f, 1.86f, 0.4f);
-            When(cold.gameObject, false, false, true);
+            When(cold.gameObject, false, false, true, "", false, false);
 
             var vial = new GameObject("Pickup_Inhibitor").transform;
             vial.SetParent(_dyn, false);
@@ -649,7 +625,7 @@ namespace CheckoutDay6.Editor
             pick.PersistId = "inhibitor";
             pick.Carried = glass;
             pick.GripSize = 0.05f;
-            When(vial.gameObject, false, false, true);
+            When(vial.gameObject, false, false, true, "", false, false);
             NavIgnore.Add(new UnityEngine.AI.NavMeshBuildMarkup { root = vial, ignoreFromBuild = true });
 
             const string title = "对照组剂量单　不得外传";
@@ -671,7 +647,7 @@ namespace CheckoutDay6.Editor
             file.Size = size;
             file.TakenAfterRead = true;
             file.PersistId = "control_file";
-            When(file.gameObject, false, false, true);
+            When(file.gameObject, false, false, true, "", false, false);
 
             var med = SliceKit.Prop("medical_box", _dyn, new Vector3(11.9f, TopOf(r.Find("Prop_drawer_cabinet").gameObject), 4.7f), 170f);
             med.name = "Pickup_Medkit2";
@@ -680,7 +656,7 @@ namespace CheckoutDay6.Editor
             kit.Item = ItemId.Medkit;
             kit.Prompt = "[E] 拿走医疗包";
             kit.PersistId = "medkit_treatment";
-            When(med, false, false, true);
+            When(med, false, false, true, "", false, false);
             NavIgnore.Add(new UnityEngine.AI.NavMeshBuildMarkup { root = med.transform, ignoreFromBuild = true });
 
             // The lock: a steel box on the corridor side, a red lamp in it that means "shut".
@@ -689,8 +665,11 @@ namespace CheckoutDay6.Editor
             lockBox.position = new Vector3(7.08f, 1.45f, 0.92f);
             Made("fittings", "LockBox", lockBox, new Vector3(0.02f, 0f, 0f), -90f);
             Made("fittings", "LockLens", lockBox, new Vector3(0.02f, 0f, 0f), -90f, SliceKit.Plain("LockDead", new Color(0.12f, 0.015f, 0.012f), 0.85f), "LensDead");
+            // The lamp itself belongs to the circuit; whether there is one at all, to the day.
+            var live = Child(lockBox, "Live", Vector3.zero);
+            When(live.gameObject, true, true, true, "", false, false);
             var lamp = new GameObject("LockLamp").transform;
-            lamp.SetParent(lockBox, false);
+            lamp.SetParent(live, false);
             Made("fittings", "LockLens", lamp, new Vector3(0.0195f, 0f, 0f), -90f, SliceKit.Emissive("LockRed", new Color(0.5f, 0.03f, 0.02f), new Color(2.4f, 0.05f, 0.03f)), "Lens");
             var rl = NewLight("RedLight", lamp, Vector3.zero, LightType.Point, new Color(1f, 0.12f, 0.06f), 0.7f, 1.5f, false);
             rl.transform.localPosition = new Vector3(-0.14f, 0.03f, 0f);
@@ -716,8 +695,8 @@ namespace CheckoutDay6.Editor
             Pipe(-4.95f, -0.7f, 0.2f, _greenPaint);
             for (int i = 0; i < 6; i++)
                 SliceKit.Piece("Hanger", r, Vector3.zero, new Vector3(0.03f, 0.04f, 2.0f), _iron).transform.position = new Vector3(-6f + i * 2.4f, -0.53f, -4.1f);
-            SliceKit.Prop("trashbag", r, new Vector3(-6.7f, y, -4.6f), 20f);
-            SliceKit.Prop("metal_trash_can", r, new Vector3(-6.75f, y, -3.9f), 0f);
+            SliceKit.Prop("trashbag", r, new Vector3(-4.55f, y, -4.8f), 20f);
+            SliceKit.Prop("metal_trash_can", r, new Vector3(-3.85f, y, -4.82f), 0f);
             SliceKit.Prop("hand_truck", r, new Vector3(6.75f, y, -4.75f), -90f);
             HideAt(HideCrate("Spot_BelowCrate", 3.4f, -4.75f, 0f));
 
@@ -741,10 +720,10 @@ namespace CheckoutDay6.Editor
 
             var bar = Hung("crowbar_01", _dyn, new Vector3(-3.0f, y + 1.62f, 2.81f), Quaternion.Euler(0f, 90f, 5f));
             bar.name = "Crowbar_OnNail";
-            When(bar, true, true, true, "Tool:None");
+            When(bar, true, true, true, "Tool:None&!HasCrowbar");
             var take = Use("crowbar", _dyn, new Vector3(-3.0f, y + 1.62f, 2.76f), new Vector3(0.24f, 0.7f, 0.2f));
             take.Part = bar.transform;
-            When(take.gameObject, false, false, true, "Tool:None");
+            When(take.gameObject, false, false, true, "Tool:None&!HasCrowbar");
             var fake = Round("Pipe_OnNail", _dyn, Vector3.zero, 0.03f, 0.52f, _iron);
             fake.transform.position = new Vector3(-3.0f, y + 1.64f, 2.82f);
             fake.transform.rotation = Quaternion.Euler(0f, 0f, 4f);
@@ -791,10 +770,10 @@ namespace CheckoutDay6.Editor
             }
             var hidden = Hung("crowbar_01", _dyn, new Vector3(-1.2f, y + 0.36f, StairTop + 0.05f), Quaternion.Euler(0f, 90f, 74f));
             hidden.name = "Crowbar_Hidden";
-            When(hidden, false, false, true, "Tool:Stashed");
+            When(hidden, false, false, true, "Tool:Stashed&!HasCrowbar", true);
             var stash = Use("stash", _dyn, new Vector3(-1.3f, y + 0.4f, StairTop + 0.1f), new Vector3(0.8f, 0.6f, 0.24f));
             stash.Part = hidden.transform;
-            When(stash.gameObject, false, false, true, "Tool:Stashed");
+            When(stash.gameObject, false, false, true, "Tool:Stashed&!HasCrowbar");
 
             // ---- power: circuit two is the second from the left
             var panel = SliceKit.Prop("utility_box_02", r, new Vector3(1.2f, y + 0.75f, 2.72f), 180f, 0.95f, false);
@@ -812,16 +791,10 @@ namespace CheckoutDay6.Editor
             brk.Grip = Child(brk.transform, "Grip", new Vector3(-0.21f, 0.06f, -0.10f));
             Mark("Mark_Breaker", 1.2f, 1.75f, Below, 0f);
 
-            // ---- stores, and the goods lift
-            var lift = new GameObject("GoodsLift").transform;
-            lift.SetParent(r, false);
-            lift.position = new Vector3(7.08f, y, 0.4f);
-            Made("fittings", "Shutter", lift, Vector3.zero, -90f);
-            Made("fittings", "LiftPanel", lift, new Vector3(0.015f, 1.3f, -1.42f), -90f);
-            var shaft = lift.gameObject.AddComponent<BoxCollider>();
-            shaft.center = new Vector3(0f, 1.1f, -0.1f);
-            shaft.size = new Vector3(0.14f, 2.2f, 2.9f);
-            Inspect(lift.gameObject, "（货梯。闸门拉死了，井道里吹上来一股冷风。电机上缺了东西。）", "货梯");
+            // ---- stores
+            SliceKit.Prop("steel_frame_shelves_01", r, new Vector3(6.86f, y, -0.1f), 270f);
+            SliceKit.Prop("steel_frame_shelves_01", r, new Vector3(6.86f, y, 1.25f), 270f);
+            SliceKit.Prop("cardboard_box_01", r, new Vector3(5.9f, y, 1.5f), 24f);
             SliceKit.Prop("wooden_crate_01", r, new Vector3(4.1f, y, 2.4f), 8f);
             SliceKit.Prop("wooden_crate_02", r, new Vector3(5.0f, y, 2.5f), -6f);
             SliceKit.Prop("worn_metal_rack", r, new Vector3(6.2f, y, 2.62f), 180f);
@@ -846,14 +819,14 @@ namespace CheckoutDay6.Editor
 
         private static Transform _crowbarView;
 
-        /// <summary>The box-built hiding places know nothing of floors; put this one on the service floor.</summary>
-        private static void HideAt(HidingSpot spot)
+        /// <summary>The box-built hiding places know nothing of floors; put this one on another, the service floor unless told.</summary>
+        private static void HideAt(HidingSpot spot, float floor = Below)
         {
-            spot.transform.position += Vector3.up * Below;
+            spot.transform.position += Vector3.up * floor;
             foreach (string part in new[] { "_Doors", "_Lid" })
             {
                 var t = _dyn.Find(spot.name + part);
-                if (t != null) t.position += Vector3.up * Below;
+                if (t != null) t.position += Vector3.up * floor;
             }
         }
 

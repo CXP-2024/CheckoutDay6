@@ -850,7 +850,14 @@ namespace CheckoutDay6
             Check("the page after night four is day five, with the key and the notice along", _gm.Story.Phase == StoryPhase.DayFive && _gm.HasServiceKey && _gm.HasSealNotice && !_gm.AtTitle);
             yield return DayFiveFlow();
             yield return NightFiveFlow();
+            yield return DaySixFlow();
+            yield return new WaitForSecondsRealtime(_gm.IntroDuration + 0.5f);
+            yield return LastHourByCard();
+            // That was one night after another, to one end. The rest of them:
             yield return PryFlow();
+            yield return CrowbarWay();
+            yield return OtherEndings();
+            yield return OtherChoices();
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

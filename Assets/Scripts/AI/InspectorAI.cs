@@ -182,7 +182,7 @@ namespace CheckoutDay6
         {
             if (_player == null || Agent == null || !Agent.enabled) return;
             var gm = GameManager.Instance;
-            if (gm != null && (gm.IsEnded || gm.IsDead))
+            if (gm != null && (gm.IsOver || gm.IsDead))
             {
                 // It is over. If he shot them he lowers the gun and walks up to look.
                 if (gm.IsDead && !_walkedToBody && gm.DeathAge > 0.7f && IsAlerted)
@@ -313,6 +313,7 @@ namespace CheckoutDay6
         {
             if (!isActiveAndEnabled || e.Source == gameObject || Agent == null || !Agent.enabled) return;
             Vector3 ear = Eye != null ? Eye.position : transform.position + Vector3.up * 1.6f;
+            if (Time.time < _drawnUntil) return;
             if (!Hearing.CanHear(e.Position, e.Radius, ear)) return;
 
             if (Busy) return;
@@ -437,6 +438,12 @@ namespace CheckoutDay6
         private void TickInvestigate(float dt)
         {
             _investigateTimeout -= dt;
+            // Called away for good: she does not settle for half the way there.
+            if (Time.time < _drawnUntil && _investigateTimeout > 0f && Vector3.Distance(transform.position, _drawnTo) > 2.5f)
+            {
+                if (!Agent.pathPending && (!Agent.hasPath || Agent.remainingDistance < 0.7f)) SetDestination(_drawnTo);
+                return;
+            }
             if (Arrived(0.7f) || _investigateTimeout <= 0f)
             {
                 BuildSpotQueue(transform.position, _afterChase ? SpotsAfterChase : SpotsAfterNoise);
@@ -672,6 +679,31 @@ namespace CheckoutDay6
         /// <summary>Her mind is elsewhere: she does not take the player in for this long.</summary>
         public void Unaware(float seconds) => _unawareUntil = Time.time + seconds;
 
+        private float _drawnUntil = -1f;
+        private Vector3 _drawnTo;
+        public int TimesDrawnAway { get; private set; }
+
+        /// <summary>
+        /// Somebody has called her off, loudly and on purpose: she lowers the gun and goes, and
+        /// for that long nothing the player does brings her back.
+        /// </summary>
+        public void DrawAway(Vector3 where, float seconds)
+        {
+            TimesDrawnAway++;
+            _drawnUntil = Time.time + seconds;
+            _drawnTo = where;
+            Unaware(seconds);
+            SeesPlayer = false;
+            Detection = 0f;
+            _suspicionRaised = false;
+            _spotQueue.Clear();
+            _spot = null;
+            _doorPause = 0f;
+            _repairAt = -1f;
+            BeginInvestigate(where, ChaseSpeed * 0.85f, false);
+            _investigateTimeout = seconds + 14f;
+        }
+
         private void WatchForGuests()
         {
             if (Busy || Current == State.Aim || InfectedAI.All.Count == 0) return;
@@ -787,7 +819,7 @@ namespace CheckoutDay6
                 if (!Arrived(0.5f)) return;
                 if (Vector3.Distance(transform.position, grid.RepairPoint.position) > 1.6f) { SetDestination(grid.RepairPoint.position); return; }
                 _atBox = true;
-                _stateTimer = 6f;
+                _stateTimer = grid.RepairSeconds;
                 Agent.ResetPath();
                 if (Anim != null) Anim.SetTrigger(TryDoorId);
                 return;

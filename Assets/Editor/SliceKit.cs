@@ -24,6 +24,7 @@ namespace CheckoutDay6.Editor
         {
             MeshCache.Clear();
             NewMeshes.Clear();
+            _saved = 0;
             MatCache.Clear();
             Directory.CreateDirectory(ArtDir + "/Materials");
             AssetDatabase.Refresh();
@@ -40,12 +41,18 @@ namespace CheckoutDay6.Editor
         public static void SaveMeshes()
         {
             string path = ArtDir + "/NightSlice_Meshes.asset";
-            AssetDatabase.DeleteAsset(path);
             if (NewMeshes.Count == 0) return;
-            AssetDatabase.CreateAsset(NewMeshes[0], path);
-            for (int i = 1; i < NewMeshes.Count; i++) AssetDatabase.AddObjectToAsset(NewMeshes[i], path);
+            if (_saved == 0)
+            {
+                AssetDatabase.DeleteAsset(path);
+                AssetDatabase.CreateAsset(NewMeshes[_saved++], path);
+            }
+            // Called again after more has been built: only what is new goes in.
+            for (; _saved < NewMeshes.Count; _saved++) AssetDatabase.AddObjectToAsset(NewMeshes[_saved], path);
             AssetDatabase.SaveAssets();
         }
+
+        private static int _saved;
 
         // ------------------------------------------------------------------ meshes
 
@@ -263,7 +270,8 @@ namespace CheckoutDay6.Editor
             var m = GetOrCreate(name);
             // A few sets come in several colours and name the first one differently.
             var diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{texId}/{texId}_diff_1k.jpg")
-                       ?? AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{texId}/{texId}_coll1_1k.jpg");
+                       ?? AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{texId}/{texId}_coll1_1k.jpg")
+                       ?? AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{texId}/{texId}_diffuse_1k.jpg");
             string norPath = $"{TexDir}/{texId}/{texId}_nor_gl_1k.jpg";
             var imp = AssetImporter.GetAtPath(norPath) as TextureImporter;
             if (imp != null && imp.textureType != TextureImporterType.NormalMap)

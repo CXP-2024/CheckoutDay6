@@ -38,12 +38,18 @@ namespace CheckoutDay6
         [System.NonSerialized] public float AjarAngle;
         /// <summary>Holds however long it is beaten on.</summary>
         public bool Sturdy;
+        /// <summary>The other leaf of a pair: it does whatever this one does, the other way round.</summary>
+        public Transform MirrorPivot;
+        /// <summary>1 or -1 for a door that can only go one way, 0 for one that swings away from whoever pushes it.</summary>
+        public int SwingOnly;
+        /// <summary>Locked to the player, but the nurse has the key.</summary>
+        public bool EnemyHasKey;
 
         [Header("Noise (metres)")]
         public float OpenNoise = 7f;
         public float QuietOpenNoise = 2.4f;
 
-        private Quaternion _closedRot;
+        private Quaternion _closedRot, _mirrorRot;
         private Quaternion[] _leverRest;
         private float _swingSign = 1f;
         private float _angle, _angleVel;
@@ -61,6 +67,7 @@ namespace CheckoutDay6
         {
             if (HingePivot == null) HingePivot = transform;
             _closedRot = HingePivot.localRotation;
+            if (MirrorPivot != null) _mirrorRot = MirrorPivot.localRotation;
             if (Levers == null) Levers = new Transform[0];
             _leverRest = new Quaternion[Levers.Length];
             for (int i = 0; i < Levers.Length; i++) _leverRest[i] = Levers[i] != null ? Levers[i].localRotation : Quaternion.identity;
@@ -103,7 +110,13 @@ namespace CheckoutDay6
             _angle += _angleVel * dt;
             if (!IsOpen && AjarAngle <= 0f && Mathf.Abs(_angle) < 1.6f && Mathf.Abs(_angleVel) < 40f) { _angle = 0f; _angleVel = 0f; }
             if (!IsOpen && _angle * _swingSign < 0f) { _angle = 0f; _angleVel = 0f; }
-            HingePivot.localRotation = _closedRot * Quaternion.Euler(0f, _angle + shake * 0.5f, 0f);
+            Pose(_angle + shake * 0.5f);
+        }
+
+        private void Pose(float angle)
+        {
+            HingePivot.localRotation = _closedRot * Quaternion.Euler(0f, angle, 0f);
+            if (MirrorPivot != null) MirrorPivot.localRotation = _mirrorRot * Quaternion.Euler(0f, -angle, 0f);
         }
 
         /// <summary>The handle on the face nearest to a point, for a hand to land on.</summary>
@@ -195,10 +208,10 @@ namespace CheckoutDay6
         public void SetOpenNow(bool open, float sign = 1f)
         {
             IsOpen = open;
-            _swingSign = sign;
-            _angle = open ? OpenAngle * sign : 0f;
+            _swingSign = SwingOnly != 0 ? SwingOnly : sign;
+            _angle = open ? OpenAngle * _swingSign : 0f;
             _angleVel = 0f;
-            HingePivot.localRotation = _closedRot * Quaternion.Euler(0f, _angle, 0f);
+            Pose(_angle);
         }
 
         /// <summary>Something has thrown its weight against the leaf.</summary>
@@ -212,7 +225,8 @@ namespace CheckoutDay6
         public bool OpenByEnemy(GameObject enemy)
         {
             if (IsOpen) return true;
-            if (Lock == DoorLock.Sealed) return false;
+            if (Lock == DoorLock.Sealed && !(EnemyHasKey && enemy.GetComponent<InspectorAI>() != null)) return false;
+            if (Lock == DoorLock.Sealed) { Lock = DoorLock.None; GameAudio.Instance?.PlayUnlock(transform.position); }
             SetSwingAwayFrom(enemy.transform.position);
             IsOpen = true;
             _stiffness = 30f;
@@ -224,6 +238,7 @@ namespace CheckoutDay6
 
         private void SetSwingAwayFrom(Vector3 actorPos)
         {
+            if (SwingOnly != 0) { _swingSign = SwingOnly; return; }
             // Hinge is on the -X jamb with the leaf along +X: a positive yaw swings it toward -Z.
             float side = Vector3.Dot(actorPos - transform.position, transform.forward);
             _swingSign = side >= 0f ? 1f : -1f;

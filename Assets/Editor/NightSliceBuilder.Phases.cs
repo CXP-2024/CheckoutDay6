@@ -50,7 +50,7 @@ namespace CheckoutDay6.Editor
 
         private static void BuildPhaseLight()
         {
-            When(GameObject.Find("Moon"), true, false, true);
+            When(GameObject.Find("Moon"), true, false, true, "", false, false);
             foreach (string off in new[] { "Sconce_N_East", "Sconce_W" }) When(GameObject.Find(off), true, false, true);
             // In the south corridor the lamp by the dormitory has died and the one past the stairs
             // is the one that flickers: whoever stands under the exit sign on night five stands
@@ -65,7 +65,7 @@ namespace CheckoutDay6.Editor
             // ---- day five: a low white sun that the fog has nearly eaten, and every lamp on
             var day = new GameObject("DayLight").transform;
             day.SetParent(_lights, false);
-            When(day.gameObject, false, true, false);
+            When(day.gameObject, false, true, false, "", false);
             var sun = NewLight("Sun", day, Vector3.up * 8f, LightType.Directional, new Color(1f, 0.9f, 0.76f), 6.5f, 0f, true);
             sun.transform.rotation = Quaternion.Euler(19f, -112f, 0f);
             sun.shadowStrength = 1f;
@@ -81,6 +81,10 @@ namespace CheckoutDay6.Editor
             NewLight("DayFill_A", day, Vector3.up * 9f, LightType.Directional, flat, 0.42f, 0f, false).transform.rotation = Quaternion.Euler(52f, 35f, 0f);
             NewLight("DayFill_B", day, Vector3.up * 9f, LightType.Directional, flat, 0.42f, 0f, false).transform.rotation = Quaternion.Euler(52f, 215f, 0f);
             NewLight("DayFill_Up", day, Vector3.up * 9f, LightType.Directional, flat, 0.3f, 0f, false).transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            // The lamps that burn by day burn on the sixth as well, for all the good they do.
+            var burn = new GameObject("DayLamps").transform;
+            burn.SetParent(_lights, false);
+            When(burn.gameObject, false, true, false);
             int first = _lights.childCount;
             Sconce("SconceDay_N_East", new Vector3(3.6f, 1.85f, 5.1f), Vector3.back, true, 8f, 0f);
             Sconce("SconceDay_S_East", new Vector3(2.5f, 1.85f, -5.1f), Vector3.forward, true, 8f, 0f);
@@ -88,7 +92,7 @@ namespace CheckoutDay6.Editor
             while (_lights.childCount > first)
             {
                 var s = _lights.GetChild(first);
-                s.SetParent(day, true);
+                s.SetParent(burn, true);
                 s.GetComponentInChildren<Light>().shadows = LightShadows.None;
             }
             // In the corner by 008 the window is round two walls: the light there has been everywhere.
@@ -99,7 +103,7 @@ namespace CheckoutDay6.Editor
             // ---- night five: the dining room has one lamp left on; the treatment room is cold and clean
             var late = new GameObject("NightFiveLight").transform;
             late.SetParent(_lights, false);
-            When(late.gameObject, false, false, true);
+            When(late.gameObject, false, false, true, "", false);
             var oil = SliceKit.Prop("vintage_oil_lamp", late, new Vector3(11.0f, TopOf(_props.Find("Dining/Prop_dining_table").gameObject), -5.9f), 0f, 0.5f, false);
             var flame = NewLight("OilLamp", late, new Vector3(11f, SliceKit.WorldBounds(oil).center.y + 0.06f, -5.9f), LightType.Point, new Color(1f, 0.5f, 0.2f), 5f, 6f, true);
             flame.shadowNearPlane = 0.16f;
@@ -134,7 +138,7 @@ namespace CheckoutDay6.Editor
                 glass.shadowCastingMode = ShadowCastingMode.Off;
                 var l = NewLight("Light", fitting, Vector3.zero, LightType.Point, new Color(0.8f, 0.98f, 0.92f), power, 7f, true);
                 l.transform.localPosition = new Vector3(0f, -0.28f, 0f);
-                When(fitting.gameObject, false, true, true);
+                When(fitting.gameObject, false, true, true, "", false, false);
                 if (sick <= 0f) continue;
                 var f = fitting.gameObject.AddComponent<FlickerLight>();
                 f.Target = l;
@@ -198,6 +202,8 @@ namespace CheckoutDay6.Editor
                 new PhaseLook { Ambient = new Color(0.011f, 0.014f, 0.018f), Fog = new Color(0.012f, 0.017f, 0.022f), FogDensity = 0.046f, Grade = _lateGrade, Outside = night }
             };
 
+            AddSixthLooks(d);
+
             var grid = systems.AddComponent<PowerGrid>();
             var lamps = new List<Light>();
             var glows = new List<Renderer>();
@@ -224,7 +230,7 @@ namespace CheckoutDay6.Editor
             grid.Lights = lamps.ToArray();
             grid.Glows = glows.ToArray();
             grid.Emergency = _lights.Find("EmergencyLamps/Burning").gameObject;
-            grid.LockLamp = _dyn.Find("MagLock/LockLamp").gameObject;
+            grid.LockLamp = _dyn.Find("MagLock/Live/LockLamp").gameObject;
             grid.RepairPoint = _marks.Find("Mark_Breaker");
             grid.Box = _dyn.Find("Use_breaker");
         }
@@ -257,7 +263,7 @@ namespace CheckoutDay6.Editor
             return AnimatorController.CreateAnimatorControllerAtPath(path);
         }
 
-        private static Npc Person(string id, string displayName, string avatar, Vector3 at, float yaw, string rest, string talk, bool seated = false, float tremor = 0f, float attention = 0.8f, string fidget = null)
+        private static Npc Person(string id, string displayName, string avatar, Vector3 at, float yaw, string rest, string talk, bool seated = false, float tremor = 0f, float attention = 0.8f, string fidget = null, bool sixth = false)
         {
             var (root, model, anim) = Body("Npc_" + id, avatar, 0);
             AnimationClip restClip = Clip("static", rest), talkClip = Clip("static", talk);
@@ -300,7 +306,7 @@ namespace CheckoutDay6.Editor
             NavIgnore.Add(new NavMeshBuildMarkup { root = root.transform, ignoreFromBuild = true });
             if (seated) Report.AppendLine($"seated {id}: hips {anim.GetBoneTransform(HumanBodyBones.Hips).position.y:F2}, hands {anim.GetBoneTransform(HumanBodyBones.LeftHand).position.ToString("F2")} {anim.GetBoneTransform(HumanBodyBones.RightHand).position.ToString("F2")}");
             root.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f));
-            When(root, false, true, false);
+            When(root, false, !sixth, false, "", sixth, false);
             return npc;
         }
 
@@ -466,7 +472,8 @@ namespace CheckoutDay6.Editor
             ai.Anim = anim;
             ai.Eye = Child(root.transform, "Eye", new Vector3(0f, 1.52f, 0.12f));
             root.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f));
-            When(root, false, false, true);
+            // Who was given the last ampoule does not walk on the last night.
+            When(root, false, false, true, id == "lin" ? "!GaveInhibitorToMsLin" : "");
             return ai;
         }
 
@@ -505,9 +512,9 @@ namespace CheckoutDay6.Editor
             When(GameObject.Find("Loop_008_Presence"), true, false, true);
             When(GameObject.Find("Loop_008_Drip"), true, true, true, "!StainWiped");
             Loop("Loop_Gramophone", new Vector3(13.6f, 0.9f, -1.9f), Story("gramophone.ogg"), 0.34f, 1.2f, 15f);
-            When(GameObject.Find("Loop_Gramophone"), false, true, false);
+            When(GameObject.Find("Loop_Gramophone"), false, true, false, "", false);
             Loop("Loop_Cutlery", new Vector3(11f, 0.9f, -5.9f), Story("cutlery.wav"), 0.3f, 1f, 8f);
-            When(GameObject.Find("Loop_Cutlery"), false, true, false);
+            When(GameObject.Find("Loop_Cutlery"), false, true, false, "", false);
         }
 
         // ------------------------------------------------------------------ views
@@ -558,7 +565,7 @@ namespace CheckoutDay6.Editor
             View("N5_12_LinFace_F", -4.05f, 0f, 5.9f, 340f, 2f);
             View("N5_13_GuestB_F", 11.9f, 0f, -9.3f, 32f, 2f);
             View("N5_14_Couch", 11.2f, 0f, 2.2f, 100f, 18f);
-            View("D5_22_Lift", 4.6f, Below, 0.4f, 90f, 8f);
+            View("D5_22_Lift", -4.2f, Below, -4.1f, 268f, 4f);
             View("D5_23_Guests", 10.9f, 0f, -3.6f, 178f, 14f);
             View("D5_24_Badge", 5.3f, 0f, 4.2f, 0f, 62f);
             BuildCloseViews();
@@ -589,7 +596,7 @@ namespace CheckoutDay6.Editor
             Close("PD5_07_StandLamp", new Vector3(-5.5f, 1.5f, 8.3f), new Vector3(-6.75f, 1.0f, 7.2f));
             Close("PD5_08_Badge", new Vector3(5.3f, 0.5f, 4.45f), new Vector3(5.32f, 0f, 4.86f));
             Close("PD5_09_Breaker", new Vector3(0.75f, Below + 1.55f, 1.55f), new Vector3(1.2f, Below + 1.35f, 2.6f));
-            Close("PD5_10_Lift", new Vector3(4.9f, Below + 1.6f, -0.6f), new Vector3(7.0f, Below + 1.05f, 0.3f));
+            Close("PD5_10_Lift", new Vector3(-5.5f, Below + 1.6f, -3.7f), new Vector3(-7.1f, Below + 1.3f, -4.1f));
             Close("PD5_11_Ladder", new Vector3(-2.75f, Below + 1.6f, 0.7f), new Vector3(-1.25f, Below + 1.7f, 1.5f));
             Close("P_01_Sconce", new Vector3(-3.05f, 1.75f, 4.25f), new Vector3(-3.6f, 1.82f, 5.0f));
             Close("P_01b_SconceDead_F", new Vector3(4.1f, 1.75f, 4.3f), new Vector3(3.6f, 1.82f, 5.0f));
@@ -605,19 +612,40 @@ namespace CheckoutDay6.Editor
             Close("P_07_Door_F", new Vector3(4.6f, 1.6f, 4.0f), new Vector3(5.5f, 1.15f, 5.2f));
         }
 
-        private static StoryPhase _viewPhase;
+        private static string _viewPhase;
 
         private static void DressForView(string name)
         {
             name = name.TrimStart('P');
-            var phase = name.StartsWith("D5") ? StoryPhase.DayFive : name.StartsWith("N5") ? StoryPhase.NightFive : StoryPhase.NightFour;
+            // D and N by day and by night, F the last hour, A with the alarm, B with the breaker pulled.
+            string key = name.Length > 2 && "DNFAB".IndexOf(name[0]) >= 0 && char.IsDigit(name[1]) ? name.Substring(0, 2) : "N4";
+            var phase = key == "D5" ? StoryPhase.DayFive : key == "N5" ? StoryPhase.NightFive : key == "D6" ? StoryPhase.DaySix : key[1] == '6' ? StoryPhase.LastHour : StoryPhase.NightFour;
             var d = Object.FindFirstObjectByType<PhaseDirector>();
-            if (d == null || phase == _viewPhase) return;
-            _viewPhase = phase;
+            if (d == null || key == _viewPhase) return;
+            _viewPhase = key;
             var s = new StoryState { Phase = phase };
             if (phase == StoryPhase.NightFive) { s.StainWiped = true; s.Tool = ToolAction.Stashed; }
+            if (phase == StoryPhase.DaySix)
+            {
+                s.StainWiped = s.Reckoned = s.PriedTreatment = s.ShortcutOpened = s.WroteBlood = s.RefusedTea = s.HasCrowbar = s.GaveInhibitorToMsLin = true;
+                s.Tool = ToolAction.Loud;
+            }
+            if (phase == StoryPhase.LastHour)
+            {
+                s.StainWiped = s.Reckoned = s.LiftRepaired = s.FinaleLockdown = s.GaveUpFile = true;
+                s.AlarmOn = key == "A6";
+            }
+            foreach (var clock in Object.FindObjectsByType<Beacon>(FindObjectsInactive.Include, FindObjectsSortMode.None)) clock.enabled = true;
             d.Show(s);
-            d.ApplyLook(phase);
+            if (key == "A6") d.ApplyLook(d.Alarm); else d.ApplyLook(phase);
+            var front = Object.FindFirstObjectByType<PowerCircuit>(FindObjectsInactive.Include);
+            foreach (var l in front.Lights) l.enabled = key != "B6";
+            front.Emergency.SetActive(key == "B6");
+            front.LockLamp.SetActive(key != "B6");
+            var dark = new MaterialPropertyBlock();
+            dark.SetColor("_EmissionColor", Color.black);
+            foreach (var g in front.Glows) g.SetPropertyBlock(key == "B6" ? dark : null);
+            foreach (var clock in Object.FindObjectsByType<WallClock>(FindObjectsInactive.Include, FindObjectsSortMode.None)) clock.Show(phase == StoryPhase.LastHour ? 17.55f * 3600f : 7.8f * 3600f);
             foreach (string door in new[] { "Door_Dining", "Door_002" })
                 GameObject.Find(door).transform.Find("Hinge").localRotation = Quaternion.Euler(0f, phase == StoryPhase.NightFour ? 0f : door == "Door_002" ? -100f : 100f, 0f);
         }

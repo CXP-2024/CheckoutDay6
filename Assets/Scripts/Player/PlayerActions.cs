@@ -30,6 +30,8 @@ namespace CheckoutDay6
         public bool Carrying => _tray != null;
         /// <summary>The crowbar as the player holds it. Only seen while it is being used.</summary>
         public Transform Crowbar;
+        /// <summary>The master card, lying flat: its long side along X, its stripe toward -Z.</summary>
+        public Transform Card;
 
         private FirstPersonController _p;
         private ViewArms _arms;
@@ -891,6 +893,45 @@ namespace CheckoutDay6
         {
             if (_arms == null || Crowbar == null) { gives?.Invoke(); return; }
             Play(Lever(at, gives), () => PutBarAway());
+        }
+
+        /// <summary>A card drawn down through a slot. The grip stands at the slot's mouth, its forward out of the wall.</summary>
+        public void Swipe(Transform slot, Action done)
+        {
+            if (_arms == null || Card == null) { done?.Invoke(); return; }
+            Play(Draw(slot, done), () =>
+            {
+                if (_arms.HeldItem(H) == Card) _arms.Drop(H);
+                Card.gameObject.SetActive(false);
+            });
+        }
+
+        private IEnumerator Draw(Transform slot, Action done)
+        {
+            Vector3 point = slot.position, outward = slot.forward, side = Vector3.Cross(Vector3.up, outward);
+            yield return Approach(point + outward * 0.06f, HandTool.Pinch, 0.35f);
+            // Held by its far edge between thumb and forefinger, the flat of it square to the wall.
+            Quaternion hand = Frame(-outward + Vector3.down * 0.35f, (H ? side : -side) + Vector3.up * 0.5f);
+            Quaternion card = Quaternion.LookRotation(outward, -side);
+            Vector3 pinch = _arms.ToolLocal(H, HandTool.Pinch);
+            Quaternion inHand = Quaternion.Inverse(hand) * card;
+            Card.gameObject.SetActive(true);
+            _arms.Hold(H, Card, pinch - inHand * new Vector3(0f, 0f, 0.016f), inHand, 0.01f, 0f);
+            // The hand has the outer edge; the stripe is a card's depth further in.
+            Vector3 top = point + outward * 0.043f + Vector3.up * 0.05f, foot = top + Vector3.down * 0.17f;
+            _home.SetPositionAndRotation(top + outward * 0.05f, hand);
+            _arms.Reach(H, _home, Vector3.zero, Quaternion.identity, HandTool.Pinch, HandPose.Pinch, 0.42f, 0.03f);
+            yield return new WaitForSeconds(0.46f);
+            yield return Over(0.16f, k => _home.position = Vector3.Lerp(top + outward * 0.05f, top, Smooth(k)));
+            yield return Over(0.34f, k => _home.position = Vector3.Lerp(top, foot, Smooth(k)));
+            done?.Invoke();
+            yield return new WaitForSeconds(0.25f);
+            _arms.Reach(H, null, Side(new Vector3(-0.26f, -0.55f, 0.16f)), Frame(new Vector3(0f, -0.7f, 0.6f), Vector3.right), HandTool.Pinch, HandPose.Pinch, 0.4f);
+            yield return new WaitForSeconds(0.38f);
+            _arms.Drop(H);
+            Card.gameObject.SetActive(false);
+            _arms.Release(H, 0.25f);
+            yield return Straighten(0.25f);
         }
 
         private void PutBarAway()

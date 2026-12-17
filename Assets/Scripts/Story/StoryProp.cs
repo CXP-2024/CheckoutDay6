@@ -26,7 +26,7 @@ namespace CheckoutDay6
         {
             string p = GameManager.Instance?.Chapter?.PropPrompt(this);
             if (!string.IsNullOrEmpty(p)) return p;
-            return string.IsNullOrEmpty(Look) ? "" : "[E] " + (LookPrompt.Length > 0 ? LookPrompt : "看看");
+            return string.IsNullOrEmpty(Look) || GoodsLift.Speechless(Id) ? "" : "[E] " + (LookPrompt.Length > 0 ? LookPrompt : "看看");
         }
 
         public string GetSecondaryPromptText(FirstPersonController player) => "";
@@ -36,7 +36,7 @@ namespace CheckoutDay6
             var gm = GameManager.Instance;
             if (gm == null || gm.Chapter == null) return;
             if (!string.IsNullOrEmpty(gm.Chapter.PropPrompt(this))) gm.Chapter.PropUsed(this);
-            else if (Look.Length > 0) gm.SayNow("", Look, Mathf.Clamp(Look.Length * 0.13f, 2.6f, 6.5f));
+            else if (Look.Length > 0 && !GoodsLift.Speechless(Id)) gm.SayNow("", Look, Mathf.Clamp(Look.Length * 0.13f, 2.6f, 6.5f));
         }
 
         public void SecondaryInteract(FirstPersonController player) { }

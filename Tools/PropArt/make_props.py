@@ -186,6 +186,12 @@ def surfaces():
     Mat("blue_print", (0.05, 0.10, 0.19), (0.04, 0.08, 0.15), rough=0.8, grimy=0.4, reach=0.01, scale=26)
     Mat("vinyl", (0.095, 0.115, 0.092), (0.066, 0.082, 0.065), rough=0.42, grime=(0.04, 0.03, 0.02), grimy=0.75, reach=0.04, wear=(0.36, 0.31, 0.22), wear_amt=0.65, wear_rough=0.85, wear_metal=0.0, wear_r=0.008, scale=7, bump=0.9, bump_scale=120)
     Mat("leather", (0.115, 0.05, 0.024), (0.07, 0.03, 0.015), rough=0.5, grimy=0.6, reach=0.02, wear=(0.28, 0.16, 0.085), wear_amt=0.85, wear_rough=0.75, wear_metal=0.0, wear_r=0.003, scale=16, bump=0.8, bump_scale=160)
+    Mat("door_oak", (0.115, 0.052, 0.026), (0.070, 0.031, 0.016), rough=0.40, grime=(0.03, 0.02, 0.012), grimy=0.7, reach=0.02, wear=(0.27, 0.15, 0.08), wear_amt=0.75, wear_rough=0.7, wear_metal=0.0, wear_r=0.003, scale=9, stretch=(7, 7, 0.8), bump=0.6, bump_scale=40)
+    Mat("desk_wood", (0.135, 0.062, 0.030), (0.085, 0.038, 0.019), rough=0.36, grime=(0.035, 0.022, 0.013), grimy=0.75, reach=0.025, wear=(0.30, 0.17, 0.09), wear_amt=0.6, wear_rough=0.65, wear_metal=0.0, wear_r=0.003, scale=8, stretch=(6, 6, 0.9), bump=0.5, bump_scale=40)
+    Mat("grey_plastic", (0.30, 0.295, 0.265), (0.25, 0.24, 0.21), rough=0.5, grime=(0.08, 0.06, 0.04), grimy=0.6, reach=0.012, wear=(0.42, 0.41, 0.37), wear_amt=0.5, wear_rough=0.7, wear_metal=0.0, scale=18, bump=0.7, bump_scale=220)
+    Mat("baize", (0.030, 0.075, 0.045), (0.022, 0.058, 0.034), rough=0.95, grimy=0.4, scale=20, bump=0.8, bump_scale=260)
+    Mat("ribbon", (0.30, 0.02, 0.02), rough=0.6, grimy=0.3, scale=30)
+    Mat("speaker_cloth", (0.20, 0.155, 0.095), (0.15, 0.115, 0.07), rough=0.9, grime=(0.05, 0.035, 0.02), grimy=0.7, reach=0.02, scale=10, bump=1.0, bump_scale=320)
     Mat("wood", (0.17, 0.085, 0.04), (0.10, 0.05, 0.024), rough=0.45, grimy=0.6, reach=0.01, wear=(0.3, 0.18, 0.1), wear_amt=0.7, wear_rough=0.7, wear_metal=0.0, wear_r=0.002, scale=14, stretch=(6, 6, 1), bump=0.5)
 
 
@@ -1159,6 +1165,349 @@ def thin(ob, tris):
     bpy.ops.object.modifier_apply(modifier="d")
 
 
+# ------------------------------------------------------------------ the front hall
+
+def panel(hx, hy, at, mat, proud=0.010, inset=0.016, back=False):
+    """A raised field in a door or a desk front: a chamfer up to a flat."""
+    s = -1 if back else 1
+    z = at[2]
+    return loft([(hx, hy, 0.002, z), (hx - 0.004, hy - 0.004, 0.002, z + s * proud * 0.35), (hx - inset - 0.020, hy - inset - 0.020, 0.002, z + s * proud), (hx - inset - 0.024, hy - inset - 0.024, 0.002, z + s * proud)], mat, "z", (at[0], at[1], 0), n=2, smooth=20)
+
+
+def frontdoor():
+    """The way out: a heavy double door with wired glass, what locks it, and what unlocks it."""
+    W, TALL, D = 0.925, 2.26, 0.052
+    # A leaf, hinged on x 0, running to +X. The same from both faces, so its twin is it turned round.
+    p = []
+    stile, z = 0.135, 0.0
+    for x in (stile / 2, W - stile / 2):
+        p.append(box((stile, TALL, D), (x, TALL / 2 + 0.004, z), "door_oak", 0.004, 2))
+    rails = ((0.15, 0.30), (0.965, 0.17), (2.18, 0.16))
+    for y, h in rails:
+        p.append(box((W - stile * 2 + 0.004, h, D), (W / 2, y, z), "door_oak", 0.004, 2))
+    for s in (1, -1):
+        p.append(panel((W - stile * 2) / 2, (0.880 - 0.300) / 2, (W / 2, 0.590, s * 0.010), "door_oak", 0.012, back=s < 0))
+    p.append(box((W - stile * 2, 0.60, 0.014), (W / 2, 0.59, 0), "door_oak", 0))
+    # Glazing bars, and the bead that holds each pane.
+    gy0, gy1 = 1.05, 2.10
+    gx0, gx1 = stile, W - stile
+    p.append(box((0.030, gy1 - gy0, 0.034), (W / 2, (gy0 + gy1) / 2, 0), "door_oak", 0.005, 2))
+    for k in (1, 2):
+        p.append(box((gx1 - gx0, 0.030, 0.034), (W / 2, gy0 + (gy1 - gy0) * k / 3, 0), "door_oak", 0.005, 2))
+    for s in (1, -1):
+        for y in (gy0 + 0.006, gy1 - 0.006):
+            p.append(box((gx1 - gx0, 0.014, 0.012), (W / 2, y, s * 0.017), "door_oak", 0.004, 2))
+        for x in (gx0 + 0.006, gx1 - 0.006):
+            p.append(box((0.014, gy1 - gy0, 0.012), (x, (gy0 + gy1) / 2, s * 0.017), "door_oak", 0.004, 2))
+        # Kicked for forty years: a brass plate along the foot.
+        p.append(box((W - 0.09, 0.215, 0.0022), (W / 2, 0.135, s * (D / 2 + 0.0008)), "brass", 0.0008, 1))
+        for x in (0.07, W / 2, W - 0.07):
+            for y in (0.045, 0.225):
+                p.append(screw((x, y, s * (D / 2 + 0.0018)), "z", 0.0042, "brass"))
+        # A bar to lean on.
+        bz = s * (D / 2 + 0.058)
+        p.append(tube([(0.150, 1.012, bz), (W - 0.095, 1.012, bz)], 0.0135, "brass", 18))
+        for x in (0.165, W - 0.110):
+            p.append(lathe([(0.026, 0.0), (0.026, 0.005), (0.018, 0.009), (0.0105, 0.015), (0.0095, 0.046), (0.0125, 0.052), (0.0125, 0.060), (0, 0.062)] if s > 0 else
+                           [(0.026, 0.0), (0.026, -0.005), (0.018, -0.009), (0.0105, -0.015), (0.0095, -0.046), (0.0125, -0.052), (0.0125, -0.060), (0, -0.062)], "brass", (x, 1.012, s * D / 2), 26, "z"))
+    for y in (0.28, 1.15, 2.02):
+        p.append(tube([(-0.004, y - 0.055, D / 2 + 0.004), (-0.004, y + 0.055, D / 2 + 0.004)], 0.0085, "brass", 14))
+    join("FrontLeaf", p, 0.62)
+    g = [box((gx1 - gx0, gy1 - gy0, 0.006), (W / 2, (gy0 + gy1) / 2, 0), "glass", 0)]
+    join("FrontGlass", g)
+    wire = []
+    step = 0.0375
+    n = int((gx1 - gx0) / step)
+    for i in range(1, n + 1):
+        wire.append(box((0.0011, gy1 - gy0 - 0.02, 0.0011), (gx0 + i * step - 0.01, (gy0 + gy1) / 2, 0), "steel", 0))
+    for i in range(1, int((gy1 - gy0) / step) + 1):
+        wire.append(box((gx1 - gx0 - 0.02, 0.0011, 0.0011), (W / 2, gy0 + i * step - 0.008, 0), "steel", 0))
+    join("FrontWire", wire, 0.12)
+
+    # Two magnets under the head of the frame. Back (against the head's face) at z 0, hangs down from y 0.
+    m = []
+    for x in (-0.335, 0.335):
+        m.append(box((0.56, 0.066, 0.050), (x, -0.036, 0.027), "steel", 0.005, 3))
+        m.append(box((0.50, 0.046, 0.006), (x, -0.036, 0.0035), "iron", 0.001))
+        for k in (-0.245, 0.245):
+            m.append(screw((x + k, -0.036, 0.052), "z", 0.0062))
+        m.append(box((0.10, 0.030, 0.0016), (x, -0.036, 0.0526), "brass", 0.0005, 1))
+    m.append(box((0.092, 0.092, 0.058), (0, -0.040, 0.030), "green_paint", 0.008, 3))
+    m.append(lathe([(0.020, 0), (0.020, 0.005), (0.0165, 0.008), (0.0140, 0.006), (0.0140, 0)], "chrome", (0, -0.040, 0.059), 28, "z"))
+    for s in (-1, 1):
+        m.append(tube(curve([(s * 0.045, -0.018, 0.030), (s * 0.058, -0.012, 0.030), (s * 0.075, -0.020, 0.030)], 6), 0.006, "rubber", 10))
+    join("MagBar", m, 1.0)
+    # The plate on each leaf that the magnet holds.
+    a = [box((0.44, 0.056, 0.014), (0, 0, 0.007), "steel", 0.003, 2)]
+    for k in (-0.17, 0, 0.17):
+        a.append(screw((k, 0, 0.014), "z", 0.0075))
+    join("Armature", a, 1.0)
+
+    # Motor bolts: a long rod on the meeting edge, with its box of works.
+    b = [box((0.074, 0.235, 0.046), (0, 0, 0.023), "green_paint", 0.007, 3), box((0.050, 0.026, 0.002), (0, 0.062, 0.0465), "brass", 0.0006, 1)]
+    for x in (-0.028, 0.028):
+        for y in (-0.105, 0.105):
+            b.append(screw((x, y, 0.046), "z", 0.0042))
+    for y in (-0.36, -0.60, 0.36, 0.60):
+        b.append(box((0.046, 0.030, 0.030), (0, y, 0.015), "iron", 0.004, 2))
+    join("BoltBox", b, 1.1)
+    join("BoltRod", [tube([(0, 0.112, 0.016), (0, 0.80, 0.016)], 0.0088, "steel", 14), lathe([(0, 0.800), (0.0088, 0.800), (0.0060, 0.812), (0, 0.814)], "steel", (0, 0, 0.016), 14)], 1.0)
+
+    # The reader by the door. Wall at z 0; the card goes down through the slot on its right side.
+    r = [loft([(0.058, 0.098, 0.010, 0.0), (0.060, 0.100, 0.012, 0.003), (0.060, 0.100, 0.012, 0.040), (0.054, 0.094, 0.010, 0.0475), (0.050, 0.090, 0.008, 0.0485)], "grey_plastic", "z", n=6)]
+    cut(r[0], box((0.0055, 0.30, 0.030), (0.038, 0, 0.046), "rubber", 0), 0.0012)
+    r.append(box((0.064, 0.040, 0.0016), (-0.016, -0.052, 0.0490), "brass", 0.0006, 1))
+    r.append(box((0.064, 0.036, 0.0020), (-0.016, 0.052, 0.0488), "bakelite", 0.0008, 1))
+    for x in (-0.034, 0.002):
+        r.append(lathe([(0.0100, 0), (0.0100, 0.003), (0.0085, 0.005), (0.0070, 0.004), (0.0070, 0)], "chrome", (x, 0.052, 0.0495), 24, "z"))
+    for y in (0.086, -0.086):
+        r.append(screw((-0.016, y, 0.0482), "z", 0.0036))
+    r.append(tube([(0, 0.098, 0.018), (0, 1.02, 0.018)], 0.0075, "steel", 12))
+    join("Reader", r, 1.5)
+    join("ReaderLens", [lathe([(0.0070, 0.0), (0.0068, 0.003), (0.0046, 0.0056), (0, 0.0066)], "glow", (0, 0, 0), 20, "z")])
+
+    # The cash box the card is kept in, its lid apart. Origin at the middle of its foot.
+    c = [box((0.300, 0.004, 0.220), (0, 0.004, 0), "green_paint", 0.0015)]
+    for s in (-1, 1):
+        c.append(box((0.300, 0.072, 0.004), (0, 0.040, s * 0.108), "green_paint", 0.0015))
+        c.append(box((0.004, 0.072, 0.212), (s * 0.148, 0.040, 0), "green_paint", 0.0015))
+    c.append(box((0.288, 0.010, 0.208), (0, 0.011, 0), "baize", 0.002))
+    c.append(box((0.034, 0.030, 0.006), (0, 0.056, 0.112), "steel", 0.0015))
+    c.append(lathe([(0.0050, 0), (0.0050, 0.002), (0, 0.0022)], "brass", (0, 0.056, 0.115), 18, "z"))
+    join("CashBox", c, 1.2)
+    k = [box((0.306, 0.004, 0.226), (0, 0.016, 0.113), "green_paint", 0.0015)]
+    for s in (-1, 1):
+        k.append(box((0.306, 0.018, 0.004), (0, 0.008, 0.113 + s * 0.111), "green_paint", 0.0015))
+        k.append(box((0.004, 0.018, 0.218), (s * 0.151, 0.008, 0.113), "green_paint", 0.0015))
+    k.append(tube(curve([(-0.045, 0.018, 0.113), (-0.045, 0.034, 0.113), (-0.036, 0.040, 0.113), (0.036, 0.040, 0.113), (0.045, 0.034, 0.113), (0.045, 0.018, 0.113)], 6), 0.0042, "steel", 12))
+    join("CashLid", k, 1.2)
+
+
+def lobby():
+    """What stands on and behind the front desk."""
+    # The bell.
+    join("DeskBell", [lathe([(0, 0), (0.044, 0), (0.046, 0.003), (0.046, 0.008), (0.040, 0.012), (0.034, 0.013), (0, 0.013)], "wood", seg=48),
+                      lathe([(0.0385, 0.017), (0.0395, 0.0185), (0.0375, 0.030), (0.0300, 0.0410), (0.0170, 0.0475), (0.0065, 0.0492), (0.0060, 0.0480), (0.0165, 0.0462), (0.0290, 0.0398), (0.0362, 0.0295), (0.0380, 0.0178)], "chrome", seg=56),
+                      lathe([(0.0045, 0.0485), (0.0045, 0.0555), (0.0085, 0.0570), (0.0090, 0.0600), (0.0060, 0.0625), (0, 0.0632)], "brass", seg=28)], 1.6)
+
+    # The register, lying open. Origin at the middle of its foot, the reader at -Z. The written sheets are laid on it in the game.
+    hw, hd = 0.225, 0.158
+    b = []
+    for s in (-1, 1):
+        b.append(box((hw + 0.008, 0.004, hd * 2 + 0.016), (s * (hw / 2 + 0.006), 0.002, 0), "leather", 0.0012, 1))
+        prof = [(0.004, 0.006), (0.010, 0.0175), (0.030, 0.0235), (0.075, 0.0245), (0.140, 0.0210), (0.200, 0.0170), (hw - 0.003, 0.0150)]
+        pts = curve([(x, y, 0) for x, y in prof], 5)
+        bm = bmesh.new()
+        rows = []
+        for z in (-hd, hd):
+            rows.append(([bm.verts.new(U(s * x, y, z)) for x, y, _ in pts], [bm.verts.new(U(s * x, 0.004, z)) for x, y, _ in pts]))
+        n = len(pts)
+        for i in range(n - 1):
+            (t0, b0), (t1, b1) = rows
+            bm.faces.new((t0[i], t0[i + 1], t1[i + 1], t1[i]))
+            bm.faces.new((b0[i], t0[i], t0[i + 1], b0[i + 1])[::-1])
+            bm.faces.new((b1[i], t1[i], t1[i + 1], b1[i + 1]))
+        bm.faces.new((rows[0][0][-1], rows[1][0][-1], rows[1][1][-1], rows[0][1][-1]))
+        b.append(finish("pages", bm, "paper", 60))
+    b.append(tube([(0, 0.004, -hd - 0.006), (0, 0.004, hd + 0.006)], 0.0065, "leather", 12))
+    for s in (-1, 1):
+        for z in (-1, 1):
+            b.append(outline([(s * (hw + 0.0155), z * (hd + 0.0090)), (s * (hw - 0.026), z * (hd + 0.0090)), (s * (hw + 0.0155), z * (hd - 0.034))], 0.0008, "brass", (0, 0.0040, 0), 0.0002))
+    b.append(tube(curve([(0.02, 0.0255, -hd + 0.02), (0.018, 0.0250, -hd - 0.002), (0.016, 0.012, -hd - 0.012), (0.024, 0.0015, -hd - 0.04), (0.020, 0.0012, -hd - 0.075)], 6), 0.0022, "ribbon", 6, flat=0.25))
+    join("Register", b, 1.3)
+
+    # The key board: five across, three down. Back at z 0, centred.
+    k = [box((0.92, 0.64, 0.016), (0, 0, 0.008), "wood", 0.002)]
+    for s in (-1, 1):
+        k.append(box((0.98, 0.034, 0.032), (0, s * 0.318, 0.016), "wood", 0.006, 3))
+        k.append(box((0.034, 0.640, 0.032), (s * 0.473, 0, 0.016), "wood", 0.006, 3))
+    for i in range(5):
+        for j in range(3):
+            x, y = -0.348 + i * 0.174, 0.205 - j * 0.195
+            k.append(box((0.060, 0.026, 0.0016), (x, y + 0.040, 0.0168), "brass", 0.0005, 1))
+            k.append(lathe([(0.0090, 0), (0.0090, 0.0016), (0.0040, 0.0028), (0, 0.0030)], "brass", (x, y, 0.0165), 18, "z"))
+            k.append(tube(curve([(x, y, 0.017), (x, y, 0.030), (x, y - 0.004, 0.037), (x, y + 0.004, 0.044), (x, y + 0.013, 0.045)], 5), 0.0019, "brass", 8))
+    join("KeyBoard", k, 1.0)
+
+    # The desk lamp: a brass stem and a green glass trough.
+    l = [lathe([(0, 0), (0.078, 0), (0.080, 0.004), (0.079, 0.012), (0.066, 0.019), (0.040, 0.025), (0.020, 0.034), (0.0130, 0.050), (0.0105, 0.085), (0.0130, 0.110), (0.0180, 0.118), (0.0130, 0.126), (0.0085, 0.150), (0.0075, 0.270), (0.0110, 0.292), (0.0060, 0.300), (0, 0.302)], "brass", seg=44),
+         tube(curve([(0, 0.292, 0), (0, 0.330, -0.004), (0, 0.364, -0.014), (0, 0.372, 0.004)], 8), 0.0058, "brass", 14),
+         tube(curve([(0.02, 0.004, -0.075), (0.02, 0.0045, -0.12), (0.07, 0.0045, -0.20), (0.03, 0.0045, -0.28)], 8), 0.0032, "rubber", 8),
+         tube([(-0.118, 0.349, 0.004), (0.118, 0.349, 0.004)], 0.0040, "brass", 12),
+         lathe([(0, 0.0), (0.0046, 0.0), (0.0050, -0.006), (0.0036, -0.010), (0, -0.011)], "brass", (0.052, 0.268, 0.004), 14)]
+    l.append(tube([(0.052, 0.346, 0.004), (0.052, 0.266, 0.004)], 0.0010, "brass", 6))
+    for s in (-1, 1):
+        l.append(lathe([(0, 0.0), (0.0085, 0.0), (0.0085, s * 0.004), (0.0050, s * 0.010), (0, s * 0.011)], "brass", (s * 0.118, 0.349, 0.004), 18, "x"))
+    join("BankerLamp", l, 1.2)
+    bm = bmesh.new()
+    arcs = []
+    for x, w in ((-0.114, 0.94), (-0.110, 1.0), (0.110, 1.0), (0.114, 0.94)):
+        arcs.append([bm.verts.new(U(x, 0.318 + math.sin(a) * 0.058 * w, 0.004 - math.cos(a) * 0.072 * w)) for a in [math.radians(-14 + 208 * i / 24) for i in range(25)]])
+    for a, c in zip(arcs, arcs[1:]):
+        for i in range(24):
+            bm.faces.new((a[i], a[i + 1], c[i + 1], c[i]))
+    for a in (arcs[0], arcs[-1]):
+        bm.faces.new(a)
+    uv = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        for q in f.loops:
+            q[uv].uv = (0.5 - q.vert.co.x * 2, q.vert.co.z * 2)
+    join("BankerShade", [finish("shade", bm, "shade_glass", 50)])
+    join("BankerBulb", [tube([(-0.060, 0.330, 0.004), (0.060, 0.330, 0.004)], 0.011, "glow", 14)])
+
+    # The hall clock: case and hands; the dial is printed. Back at z 0, centred.
+    c = [lathe([(0, 0.0), (0.176, 0.0), (0.188, 0.006), (0.192, 0.018), (0.190, 0.034), (0.180, 0.046), (0.168, 0.050), (0.162, 0.047), (0.160, 0.036), (0.158, 0.026), (0, 0.026)], "wood", seg=72, axis="z"),
+         lathe([(0.1605, 0.040), (0.1640, 0.0485), (0.1600, 0.0525), (0.1560, 0.0485), (0.1560, 0.036)], "brass", seg=72, axis="z")]
+    join("ClockCase", c, 1.1)
+    join("ClockGlass", [lathe([(0, 0.0500), (0.06, 0.0492), (0.12, 0.0465), (0.157, 0.0430)], "glass", seg=56, axis="z")])
+    for name, length, w0, w1, z in (("HandHour", 0.088, 0.0062, 0.0030, 0.0295), ("HandMinute", 0.134, 0.0048, 0.0020, 0.0325)):
+        h = outline([(-w0 * 0.6, -0.026), (w0 * 0.6, -0.026), (w0, 0.0), (w0 * 0.7, length * 0.55), (w0 * 1.5, length * 0.66), (w1, length * 0.80), (0, length), (-w1, length * 0.80), (-w0 * 1.5, length * 0.66), (-w0 * 0.7, length * 0.55), (-w0, 0.0)], 0.0012, "iron", (0, z, 0), 0.0003)
+        # Cut flat on the bench, then stood up against the dial.
+        for v in h.data.vertices:
+            x, y, t = -v.co.x, v.co.z, -v.co.y
+            v.co = U(x, t, y)
+        join(name, [h, lathe([(0.0095, z), (0.0095, z + 0.0016), (0, z + 0.0020)], "iron", seg=24, axis="z")], 1.6)
+    join("HandSecond", [box((0.0016, 0.165, 0.0008), (0, 0.052, 0.0352), "red_bakelite", 0), lathe([(0.0060, 0.0345), (0.0060, 0.0365), (0, 0.0372)], "brass", seg=20, axis="z")], 1.6)
+
+    # The house loudspeaker: a wooden box with a cloth front. Back at z 0.
+    s = [box((0.34, 0.25, 0.020), (0, 0, 0.010), "wood", 0.003)]
+    for q in (-1, 1):
+        s.append(box((0.34, 0.020, 0.135), (0, q * 0.115, 0.068), "wood", 0.005, 3))
+        s.append(box((0.020, 0.214, 0.135), (q * 0.160, 0, 0.068), "wood", 0.005, 3))
+        s.append(box((0.30, 0.012, 0.010), (0, q * 0.036, 0.127), "wood", 0.003, 2))
+    s.append(box((0.300, 0.210, 0.006), (0, 0, 0.116), "speaker_cloth", 0.001))
+    s.append(box((0.070, 0.020, 0.0016), (0, -0.115, 0.1358), "brass", 0.0005, 1))
+    join("Speaker", s, 1.0)
+
+    # A porcelain cartridge fuse, lying along X.
+    join("Fuse", [lathe([(0, -0.030), (0.0105, -0.030), (0.0115, -0.026), (0.0125, 0.0), (0.0115, 0.026), (0.0105, 0.030), (0, 0.030)], "porcelain", (0, 0.013, 0), 28, "x"),
+                  lathe([(0, -0.041), (0.0100, -0.041), (0.0112, -0.039), (0.0112, -0.024), (0, -0.024)], "brass", (0, 0.013, 0), 28, "x"),
+                  lathe([(0, 0.024), (0.0112, 0.024), (0.0112, 0.039), (0.0100, 0.041), (0, 0.041)], "brass", (0, 0.013, 0), 28, "x"),
+                  box((0.024, 0.0005, 0.011), (0, 0.0256, 0), "red_print", 0)], 2.2)
+
+    # One bay of the front desk, 0.88 wide, its face at z 0, the clerk behind it at -Z.
+    w, h = 0.88, 1.02
+    d = [box((w, h, 0.028), (0, h / 2, -0.016), "desk_wood", 0)]
+    for x in (-w / 2 + 0.045, w / 2 - 0.045):
+        d.append(box((0.090, h - 0.10, 0.020), (x, h / 2 + 0.05, 0.006), "desk_wood", 0.003, 2))
+    for y, t in ((0.155, 0.110), (0.700, 0.070), (h - 0.040, 0.080)):
+        d.append(box((w - 0.18, t, 0.020), (0, y, 0.006), "desk_wood", 0.003, 2))
+    for x in (-0.175, 0.175):
+        d.append(panel(0.173, 0.2275, (x, 0.4375, -0.002), "desk_wood", 0.015))
+    d.append(box((0.030, 0.455, 0.020), (0, 0.4375, 0.006), "desk_wood", 0.003, 2))
+    d.append(panel(0.348, 0.1225, (0, 0.8575, -0.002), "desk_wood", 0.012))
+    d.append(box((w, 0.100, 0.034), (0, 0.050, 0.013), "desk_wood", 0.002, 2))
+    d.append(loft([(w / 2, 0.018, 0.001, 0.100), (w / 2, 0.016, 0.001, 0.106), (w / 2, 0.010, 0.001, 0.116), (w / 2, 0.006, 0.001, 0.118)], "desk_wood", "y", (0, 0, 0.012), n=1))
+    d.append(tube([(-w / 2, 0.175, 0.095), (w / 2, 0.175, 0.095)], 0.016, "brass", 18, caps=False))
+    d.append(lathe([(0.026, 0.016), (0.026, 0.022), (0.016, 0.030), (0.011, 0.040), (0.010, 0.078), (0.017, 0.086), (0.0175, 0.095)], "brass", (0, 0.175, 0), 24, "z"))
+    join("CounterBay", d, 0.55)
+
+
+def lift():
+    """The goods lift: what is seen of it from a landing, and what it is like to stand in it."""
+    OW, OH = 1.40, 2.12
+    # One of the two panels that part. Face at z 0 towards the landing, centred on x, foot at y 0.
+    w = 0.715
+    p = [box((w, OH + 0.03, 0.030), (0, (OH + 0.03) / 2, -0.016), "green_paint", 0.002)]
+    for i in range(5):
+        p.append(loft([(0.030, 0.800, 0.026, 0.0), (0.027, 0.797, 0.024, 0.005), (0.021, 0.790, 0.020, 0.0075), (0.018, 0.786, 0.018, 0.0075)], "green_paint", "z", (-0.254 + i * 0.127, 1.215, 0), n=5))
+    p.append(box((w - 0.03, 0.265, 0.0030), (0, 0.160, 0.0008), "steel", 0.001, 1))
+    for x in (-0.320, 0, 0.320):
+        for y in (0.052, 0.268):
+            p.append(screw((x, y, 0.0022), "z", 0.0055))
+    p.append(box((0.018, OH, 0.044), (w / 2 - 0.009, OH / 2 + 0.01, -0.012), "rubber", 0.004, 2))
+    join("LiftPanelDoor", p, 0.62)
+    # The surround, with the arc the arrow runs on. Opening centred, wall face at z 0.
+    f = []
+    for s in (-1, 1):
+        f.append(box((0.085, OH + 0.085, 0.034), (s * (OW / 2 + 0.0425), (OH + 0.085) / 2, 0.012), "iron", 0.005, 2))
+        for i in range(6):
+            f.append(screw((s * (OW / 2 + 0.0425), 0.12 + i * 0.395, 0.029), "z", 0.0085, "iron"))
+    f.append(box((OW + 0.17, 0.095, 0.034), (0, OH + 0.0475, 0.012), "iron", 0.005, 2))
+    f.append(box((OW, 0.020, 0.16), (0, 0.004, -0.06), "steel", 0.003))
+    cy = OH + 0.170
+    arc = [(math.cos(a) * 0.215, math.sin(a) * 0.215) for a in [math.pi * i / 28 for i in range(29)]]
+    plate = outline([(-0.235, -0.045)] + [(0.235, -0.045)] + [(x * 1.093, y * 1.093) for x, y in arc], 0.012, "brass", (0, 0, 0), 0.002)
+    for v in plate.data.vertices:
+        x, t, y = -v.co.x, v.co.z, -v.co.y
+        v.co = U(x, y + cy, t)
+    f.append(plate)
+    f.append(tube([(x, y + cy, 0.014) for x, y in arc], 0.0045, "steel", 8))
+    for i in range(3):
+        a = math.radians(150 - i * 60)
+        f.append(lathe([(0.0240, 0.012), (0.0240, 0.0145), (0.0215, 0.0155), (0, 0.0155)], "enamel", (math.cos(a) * 0.168, cy + math.sin(a) * 0.168, 0), 26, "z"))
+    f.append(lathe([(0.018, 0.012), (0.018, 0.017), (0.010, 0.021), (0, 0.022)], "steel", (0, cy, 0), 24, "z"))
+    join("LiftFrame", f, 0.9)
+    n = outline([(-0.0065, -0.030), (0.0065, -0.030), (0.0050, 0.085), (0.0125, 0.085), (0, 0.128), (-0.0125, 0.085), (-0.0050, 0.085)], 0.0016, "red_bakelite", (0, 0, 0), 0.0004)
+    for v in n.data.vertices:
+        x, t, y = -v.co.x, v.co.z, -v.co.y
+        v.co = U(x, y, t + 0.019)
+    join("LiftNeedle", [n], 1.4)
+
+    # The cabin, seen from inside. Door side is +Z at z 0; floor at y 0; runs back to z -1.62.
+    hw, deep, tall = 0.86, 1.62, 2.22
+    c = [box((hw * 2, 0.030, deep), (0, -0.015, -deep / 2), "iron", 0)]
+    bm = bmesh.new()
+    st = 0.048
+    for i in range(int(hw * 2 / st) - 1):
+        for j in range(int(deep / st) - 1):
+            x, z = -hw + st * (i + 1), -deep + st * (j + 1)
+            ux, uz = (0.019, 0.0050) if (i + j) % 2 else (0.0050, 0.019)
+            vs = [bm.verts.new(U(x + ux, 0, z)), bm.verts.new(U(x, 0, z + uz)), bm.verts.new(U(x - ux, 0, z)), bm.verts.new(U(x, 0, z - uz))]
+            vt = [bm.verts.new(U(x + ux * .5, 0.0026, z)), bm.verts.new(U(x, 0.0026, z + uz * .5)), bm.verts.new(U(x - ux * .5, 0.0026, z)), bm.verts.new(U(x, 0.0026, z - uz * .5))]
+            bm.faces.new(vt)
+            for q in range(4):
+                bm.faces.new((vs[q], vs[(q + 1) % 4], vt[(q + 1) % 4], vt[q]))
+    c.append(finish("tread", bm, "iron", 70))
+    def sheet(x0, x1, axis, at):
+        """Riveted steel to shoulder height, painted board above it."""
+        n_ = max(1, round((x1 - x0) / 0.56))
+        for i in range(n_):
+            a, b_ = x0 + (x1 - x0) * i / n_, x0 + (x1 - x0) * (i + 1) / n_
+            mid, ww = (a + b_) / 2, b_ - a - 0.006
+            for y0, y1, mat in ((0.02, 1.02, "steel"), (1.06, tall - 0.01, "green_paint")):
+                size = (ww, y1 - y0, 0.014) if axis == "x" else (0.014, y1 - y0, ww)
+                pos = (mid, (y0 + y1) / 2, at) if axis == "x" else (at, (y0 + y1) / 2, mid)
+                c.append(box(size, pos, mat, 0.003, 2))
+            for y in (0.06, 0.54, 0.98):
+                for e in (a + 0.030, b_ - 0.030):
+                    inward = 1 if (axis == "x" or at < 0) else -1
+                    pos = (e, y, at + 0.007) if axis == "x" else (at + inward * 0.007, y, e)
+                    r_ = [(0.0075, 0), (0.0070, inward * 0.0022), (0.0040, inward * 0.0040), (0, inward * 0.0044)]
+                    c.append(lathe(r_, "steel", pos, 10, "z" if axis == "x" else "x"))
+        size, pos = ((x1 - x0, 0.048, 0.030), ((x0 + x1) / 2, 1.04, at)) if axis == "x" else ((0.030, 0.048, x1 - x0), (at, 1.04, (x0 + x1) / 2))
+        c.append(box(size, pos, "iron", 0.004, 2))
+    sheet(-hw, hw, "x", -deep)
+    sheet(-deep, 0.0, "z", -hw)
+    sheet(-deep, 0.0, "z", hw)
+    for s in (-1, 1):
+        # The two posts beside the opening.
+        c.append(box((hw - OW / 2 + 0.01, tall, 0.030), (s * (hw + OW / 2) / 2, tall / 2, -0.012), "green_paint", 0.003, 2))
+        x = s * (hw - 0.060)
+        c.append(tube([(x, 0.90, -deep + 0.14), (x, 0.90, -0.16)], 0.0145, "steel", 14))
+        for z in (-deep + 0.22, -0.24):
+            c.append(tube([(x, 0.90, z), (s * (hw - 0.006), 0.90, z)], 0.0085, "steel", 10))
+    c.append(box((OW + 0.02, tall - OH, 0.030), (0, (tall + OH) / 2, -0.012), "green_paint", 0.003, 2))
+    roof = box((hw * 2, 0.020, deep), (0, tall + 0.010, -deep / 2), "iron", 0)
+    c.append(roof)
+    for i in range(9):
+        c.append(box((0.016, 0.026, 0.62), (-0.24 + i * 0.06, tall - 0.013, -deep / 2), "iron", 0.002, 1))
+    for s in (-1, 1):
+        c.append(box((0.56, 0.030, 0.020), (0, tall - 0.014, -deep / 2 + s * 0.31), "iron", 0.002, 1))
+    join("LiftCab", c, 0.42)
+    join("LiftTube", [tube([(-0.17, tall - 0.005, -deep / 2 + 0.06), (0.17, tall - 0.005, -deep / 2 + 0.06)], 0.018, "glow", 12)])
+    # The plate with three buttons, on a side wall; face towards +Z.
+    b = [box((0.145, 0.420, 0.012), (0, 0, 0.006), "brass", 0.004, 2)]
+    for x in (-0.058, 0.058):
+        for y in (-0.195, 0.195):
+            b.append(screw((x, y, 0.012), "z", 0.0048, "brass"))
+    for i in range(3):
+        b.append(lathe([(0.029, 0), (0.029, 0.005), (0.025, 0.008), (0.022, 0.007), (0.022, 0.002)], "chrome", (-0.020, 0.115 - i * 0.115, 0.012), 30, "z"))
+        b.append(box((0.034, 0.034, 0.0014), (0.041, 0.115 - i * 0.115, 0.0125), "enamel", 0.0005, 1))
+    join("CabPlate", b, 1.4)
+    join("CabButton", [lathe([(0.0205, 0.0), (0.0205, 0.009), (0.0185, 0.0125), (0.0100, 0.0145), (0, 0.0150)], "bakelite", seg=28, axis="z")], 1.6)
+
+
 # ------------------------------------------------------------------ bake and write
 
 def baked_objects():
@@ -1195,7 +1544,7 @@ def bake(set_name, res):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.5 / res, shape_method="AABB" if set_name == "fittings" else "CONCAVE")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.5 / res, shape_method="AABB" if set_name in ("fittings", "lift", "frontdoor") else "CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # Bake from copies standing apart, so that a cup does not darken its saucer for ever.
@@ -1276,7 +1625,8 @@ def write(set_name):
                              mesh_smooth_type="OFF", use_tspace=False, add_leaf_bones=False, bake_anim=False, path_mode="STRIP")
 
 
-SETS = {"cold_cabinet": (cold_cabinet, 2048), "medicine": (medicine, 1024), "tableware": (tableware, 2048), "lamps": (lamps, 1024), "fittings": (fittings, 2048), "brassware": (brassware, 1024), "couch": (couch, 2048), "curtains": (curtains, 0), "bedding": (bedding, 0)}
+SETS = {"cold_cabinet": (cold_cabinet, 2048), "medicine": (medicine, 1024), "tableware": (tableware, 2048), "lamps": (lamps, 1024), "fittings": (fittings, 2048), "brassware": (brassware, 1024), "couch": (couch, 2048), "curtains": (curtains, 0), "bedding": (bedding, 0),
+        "frontdoor": (frontdoor, 2048), "lobby": (lobby, 2048), "lift": (lift, 2048)}
 
 
 def preview(set_name):
@@ -1284,7 +1634,7 @@ def preview(set_name):
     sc = bpy.context.scene
     obs = [o for o in bpy.data.objects if o.type == "MESH"]
     look = {"glass": (0.5, 0.35, 0.2, 0.2), "liquid": (0.8, 0.3, 0.02, 1), "drink": (0.06, 0.02, 0.01, 1), "wine": (0.1, 0.0, 0.01, 1), "sauce": (0.25, 0.01, 0.01, 1), "shade": (0.8, 0.7, 0.5, 1), "bulb": (0.9, 0.85, 0.7, 1),
-            "glow": (0.8, 0.95, 1, 1), "curtain": (0.2, 0.02, 0.02, 1), "cord": (0.4, 0.28, 0.1, 1), "rod": (0.5, 0.35, 0.14, 1), "ticking": (0.55, 0.52, 0.45, 1), "linen": (0.7, 0.68, 0.62, 1), "blanket": (0.08, 0.1, 0.075, 1)}
+            "glow": (0.8, 0.95, 1, 1), "shade_glass": (0.02, 0.25, 0.12, 0.8), "curtain": (0.2, 0.02, 0.02, 1), "cord": (0.4, 0.28, 0.1, 1), "rod": (0.5, 0.35, 0.14, 1), "ticking": (0.55, 0.52, 0.45, 1), "linen": (0.7, 0.68, 0.62, 1), "blanket": (0.08, 0.1, 0.075, 1)}
     for m in bpy.data.materials:
         if m.name not in look and m.name != "baked":
             continue

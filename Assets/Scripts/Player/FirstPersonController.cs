@@ -333,7 +333,8 @@ namespace CheckoutDay6
                 _tilt + bobRoll + _kick.z + ScriptCamEuler.z);
 
             float wantFov = _fovBase + (IsSprinting && horizSpeed > WalkSpeed ? 7f : 0f) - (IsConcealed ? 4f : 0f);
-            PlayerCamera.fieldOfView = Mathf.Lerp(PlayerCamera.fieldOfView, wantFov, dt * 5f);
+            float lean = Talk.Active ? Talk.Instance.Lean : 0f;
+            PlayerCamera.fieldOfView = Mathf.Lerp(PlayerCamera.fieldOfView, wantFov - lean, dt * (lean > 0f ? 2.6f : 5f));
         }
 
         /// <summary>
@@ -555,6 +556,15 @@ namespace CheckoutDay6
             _kick = _kickVel = Vector3.zero;
             _assistUntil = 0f;
             _cc.enabled = true;
+        }
+
+        /// <summary>Moved without being told: the floor, the walls and everything in sight came along.</summary>
+        public void Shift(Vector3 by)
+        {
+            bool on = _cc.enabled;
+            _cc.enabled = false;
+            transform.position += by;
+            _cc.enabled = on;
         }
 
         /// <summary>Test hook: aim the view without mouse input.</summary>

@@ -78,6 +78,80 @@ def save(name, x, peak=0.89):
     print(f'{name}.wav  {len(x) / RATE:.2f} s')
 
 
+def inside(pack, suffix):
+    """A WAV out of a zip, found by the end of its name."""
+    with zipfile.ZipFile(os.path.join(SRC, *pack)) as z:
+        name = [n for n in z.namelist() if n.endswith(suffix)][0]
+    return load(*pack, inside=name)
+
+
+def day_six(bsb, oga):
+    """The lift, the front door and what is heard on the other side of it."""
+    x = load(oga, 'elevatordoor', 'elevator_door.wav')
+    save('lift_door', cut(x, 0.0, 1.7, 0.01, 0.3))
+    x = band(load(bsb, 'elevator-3-floors-s1711.wav'), 35, 3000)
+    save('lift_ride', loop(x[int(8 * RATE):], 9, 1.5), 0.8)
+    save('lift_bell', cut(load(oga, 'bell-dingschimes', 'bell_ding1.wav'), 0, 1.6, 0.002, 0.8), 0.7)
+    save('desk_bell', cut(load(bsb, 'counter-bell-s0479.wav'), 0, 2.6, 0.002, 1.2), 0.8)
+
+    strike = load(bsb, 'electric-strike-1-s3442.wav')
+    save('lock_buzz', cut(strike, 0.0, 0.62, 0.004, 0.1), 0.8)
+    # The motor bolts: the buzz of the strike under a small winch, and the bolts landing one after the other.
+    n = int(6.6 * RATE)
+    bolts = np.zeros(n)
+    buzz = band(np.tile(strike[int(0.08 * RATE):int(0.40 * RATE)], 30), 80, 2200)[:n]
+    bolts += 0.22 * buzz / np.abs(buzz).max()
+    winch = inside((oga, 'chain-winch-sounds', 'winch.zip'), 'Marker #9.wav')
+    winch = np.tile(winch, 3)[:n]
+    bolts += 0.55 * winch / np.abs(winch).max()
+    bolts *= np.r_[np.linspace(0, 1, 2000), np.ones(n - 2000)]
+    clank = load(oga, 'mechanical-sounds', 'clank1.wav')
+    for at in (1.5, 3.2, 4.9, 6.0):
+        a = int(at * RATE)
+        piece = clank[:n - a]
+        bolts[a:a + len(piece)] += piece
+    bolts[-int(0.4 * RATE):] *= np.linspace(1, 0, int(0.4 * RATE))
+    save('bolts', bolts)
+    save('reader_no', np.tile(np.r_[cut(strike, 0.05, 0.19, 0.003, 0.02), np.zeros(int(0.07 * RATE))], 2), 0.6)
+
+    # The house alarm is two notes; far off, through walls, it is only the lower half of them.
+    alarm = load(bsb, 'evacuation-alarm-1-s3411.wav')
+    save('alarm', band(loop(alarm, 4.4, 0.6), 120, 2600), 0.7)
+    far = band(np.tile(loop(alarm, 4.4, 0.6), 6), 150, 900)[:int(22 * RATE)]
+    echo = far.copy()
+    for d, g in ((0.11, 0.5), (0.23, 0.35), (0.41, 0.25), (0.67, 0.16)):
+        k = int(d * RATE)
+        echo[k:] += g * far[:-k]
+    save('siren_far', echo * np.r_[np.linspace(0, 1, 6 * RATE) ** 1.5, np.ones(10 * RATE), np.linspace(1, 0, 6 * RATE)], 0.6)
+
+    save('gate_chain', cut(band(load(bsb, 'medium-chain-s0619.wav'), 90, None), 1.0, 2.6, 0.01, 0.4))
+    x = load(bsb, 'creaking-metallic-door-s0616.wav')
+    save('front_door', cut(x, 3.0, 6.2, 0.02, 0.8))
+    x = load(bsb, 'door-slamming-s0103.wav')
+    t = np.argmax(np.abs(x)) / RATE
+    save('shutter_slam', cut(band(x, 30, None), t - 0.05, t + 1.6, 0.004, 0.8))
+    save('run_breath', cut(load(bsb, 'breathless-man-s1103.wav'), 1.0, 11.0, 0.3, 2.5), 0.6)
+    wind = band(load(bsb, 'whistling-of-the-wind-1-s0147.wav'), 60, 2400)
+    save('wind_out', loop(wind[int(2 * RATE):], 22, 3), 0.6)
+    ring = load(bsb, 'socotel-ringtones-3-s3299.wav')
+    save('phone_ring', cut(ring, 0.0, 1.7, 0.005, 0.3), 0.6)
+    for i in range(4):
+        save(f'tick_{i}', cut(inside((oga, 'ticking-clock', 'ticks.zip'), f'tick{i + 1}.wav'), 0, 0.3, 0.001, 0.1), 0.5)
+    for i, n_ in enumerate((2, 5, 8, 11)):
+        x = inside(('NoxSound', 'Essentials_Series_NOX_SOUND.zip'), f'Footsteps_Gravel_Run_{n_:02d}.wav') if n_ < 11 else inside(('NoxSound', 'Essentials_Series_NOX_SOUND.zip'), 'Footsteps_Gravel_Run_03.wav')
+        save(f'gravel_{i}', x, 0.7)
+    with zipfile.ZipFile(os.path.join(SRC, oga, '100-cc0-sfx', '100-CC0-SFX.zip')) as z:
+        for n_, out in (('glass_01.ogg', 'glass_break_0.ogg'), ('glass_03.ogg', 'glass_break_1.ogg')):
+            with open(os.path.join(OUT, out), 'wb') as f:
+                f.write(z.read([m for m in z.namelist() if m.endswith(n_)][0]))
+    with zipfile.ZipFile(os.path.join(SRC, oga, '100-cc0-metal-and-wood-sfx', '100-CC0-wood-metal-SFX.zip')) as z:
+        for n_ in ('metal_slam_01', 'metal_falling_01', 'metal_sheet_02'):
+            with open(os.path.join(OUT, n_ + '.ogg'), 'wb') as f:
+                f.write(z.read(n_ + '.ogg'))
+    # "Peaceful Desolation", Kevin MacLeod (incompetech.com), CC BY 4.0: credited in the README.
+    shutil.copyfile(os.path.join(SRC, 'KevinMacLeod', 'Peaceful Desolation.mp3'), os.path.join(OUT, 'ending_theme.mp3'))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     bsb, oga = 'BigSoundBank', 'OpenGameArt'
@@ -157,6 +231,8 @@ def main():
         y[:len(p)] += p
         y[900:900 + len(q)] += q * 0.6
         save(f'scream_{i}', np.tanh(y * 1.6))
+
+    day_six(bsb, oga)
 
     # Short enough as they are.
     with zipfile.ZipFile(os.path.join(SRC, oga, '100-cc0-metal-and-wood-sfx', '100-CC0-wood-metal-SFX.zip')) as z:

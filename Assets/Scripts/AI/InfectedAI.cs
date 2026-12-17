@@ -140,6 +140,19 @@ namespace CheckoutDay6
             Set(State.Stand, 30f);
         }
 
+        /// <summary>Something over there is louder than anything here.</summary>
+        public void DrawAway(Vector3 where)
+        {
+            if (IsDown || !Agent.enabled) return;
+            _preyIsNurse = false;
+            Detection = 0f;
+            Set(State.Investigate);
+            Play("Move");
+            _patience = 20f;
+            Agent.speed = StalkSpeed;
+            Go(where);
+        }
+
         private void Warp(Vector3 where)
         {
             if (NavMesh.SamplePosition(where, out var hit, 1.5f, NavMesh.AllAreas)) where = hit.position;
@@ -153,7 +166,7 @@ namespace CheckoutDay6
         {
             if (_player == null || !Agent.enabled) return;
             var gm = GameManager.Instance;
-            if (gm != null && (gm.IsEnded || gm.IsDead || Talk.Active))
+            if (gm != null && (gm.IsOver || gm.IsDead || Talk.Active))
             {
                 Agent.isStopped = true;
                 Animate();

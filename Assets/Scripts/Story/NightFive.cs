@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ namespace CheckoutDay6
     /// the player, the nurse with the gun, and whoever the drug has let go of tonight.
     /// The treatment room can be got into two ways, loud (a crowbar) or dark (the power out).
     /// </summary>
-    public class NightFive : Chapter
+    public class NightFive : AfterDark
     {
         public override string TitleLine => "第五日 · 夜";
         public override string TitleSubLine => "22:00　员工宿舍";
@@ -169,9 +170,9 @@ namespace CheckoutDay6
                 if (door.Lock == DoorLock.Sealed)
                 {
                     if (!S.HasCrowbar) return false;
-                    P.Actions.Pry(door.LeverFacing(P.transform.position).position + Vector3.up * 0.24f, () =>
+                    PryAt(door, 20f, () =>
                     {
-                        SoundEmitter.Emit(door.transform.position, 20f, SoundCategory.PlayerDoorOrProp, P.gameObject);
+                        S.PriedTreatment = true;
                         OpenTreatment(door);
                     });
                     return true;
@@ -202,94 +203,21 @@ namespace CheckoutDay6
 
         // ------------------------------------------------------------------ things
 
-        private static bool Dark => PowerGrid.Instance != null && PowerGrid.Instance.IsCut;
-
         public override string PropPrompt(StoryProp prop)
         {
-            switch (prop.Id)
-            {
-                case "crowbar": return !S.HasCrowbar ? "[E] 取下撬棍" : "";
-                case "stash": return !S.HasCrowbar ? "[E] 把撬棍抽出来" : "";
-                case "kettle": return S.SabotagedBreaker && !Dark ? "[E] 插上电水壶" : "";
-                case "breaker": return !Dark ? "[E] 拉下总闸" : "";
-                case "hatch_up": return S.ShortcutOpened ? "[E] 爬上去（布草间）" : S.HasCrowbar ? "[E] 撬开头顶的盖板" : "";
-                case "hatch_down": return S.ShortcutOpened ? "[E] 爬下去（工具间）" : "";
-            }
-            return "";
+            if (prop.Id == "kettle") return S.SabotagedBreaker && !Dark ? "[E] 插上电水壶" : "";
+            return base.PropPrompt(prop);
         }
 
         public override void PropUsed(StoryProp prop)
         {
-            switch (prop.Id)
+            if (prop.Id != "kettle") { base.PropUsed(prop); return; }
+            P.Actions.Handle(prop.Hand, 0.3f, false, () =>
             {
-                case "crowbar":
-                case "stash":
-                    P.Actions.Handle(prop.Hand, 0.25f, false, () =>
-                    {
-                        S.HasCrowbar = true;
-                        GameAudio.Instance?.PlayMetal(prop.transform.position);
-                        SoundEmitter.Emit(prop.transform.position, 5f, SoundCategory.PlayerDoorOrProp, P.gameObject);
-                        if (prop.Part != null) prop.Part.gameObject.SetActive(false);
-                        G.Say("", "撬棍，冷的，比想的沉。", 2.6f);
-                        G.ObjectiveChanged();
-                        G.Commit();
-                    });
-                    break;
-                case "kettle":
-                    P.Actions.Handle(prop.Hand, 0.3f, false, () =>
-                    {
-                        GameAudio.Instance?.PlayKettle(prop.transform.position);
-                        G.Say("", "水壶响了起来。灯暗了一下，又暗了一下——", 3.2f);
-                        PowerGrid.Instance?.CutSoon(4.2f);
-                    });
-                    break;
-                case "breaker":
-                    P.Actions.Handle(prop.Hand, 0.35f, false, () => PowerGrid.Instance?.Cut(true));
-                    break;
-                case "hatch_up":
-                    if (S.ShortcutOpened) Climb("Mark_HatchTop");
-                    else G.StartCoroutine(ForceHatch(prop.transform.position));
-                    break;
-                case "hatch_down":
-                    Climb("Mark_HatchBottom");
-                    break;
-            }
-        }
-
-        /// <summary>Up the ladder in the dark with the bar over one's head: heard, not seen.</summary>
-        private System.Collections.IEnumerator ForceHatch(Vector3 at)
-        {
-            yield return G.Blink(3.0f, () =>
-            {
-                GameAudio.Instance?.PlayLadder();
-                G.StartCoroutine(Strain(at));
+                GameAudio.Instance?.PlayKettle(prop.transform.position);
+                G.Say("", "水壶响了起来。灯暗了一下，又暗了一下——", 3.2f);
+                PowerGrid.Instance?.CutSoon(4.2f);
             });
-            S.ShortcutOpened = true;
-            SoundEmitter.Emit(at, 12f, SoundCategory.PlayerDoorOrProp, P.gameObject);
-            PhaseDirector.Instance?.Refresh();
-            G.Say("", "锁扣崩了。上面是布草间。从今往后，这儿都能走。", 4f);
-            G.Commit();
-        }
-
-        private static System.Collections.IEnumerator Strain(Vector3 at)
-        {
-            yield return new WaitForSeconds(1.2f);
-            for (int i = 0; i < 3; i++)
-            {
-                GameAudio.Instance?.PlayPry(at, i);
-                yield return new WaitForSeconds(0.6f);
-            }
-        }
-
-        private void Climb(string to)
-        {
-            var mark = GameObject.Find(to);
-            if (mark == null) return;
-            G.StartCoroutine(G.Blink(1.1f, () =>
-            {
-                GameAudio.Instance?.PlayLadder();
-                P.TeleportTo(mark.transform.position + Vector3.up * 0.03f, mark.transform.rotation);
-            }));
         }
 
         public override void NoteClosed(NoteInteractable note)
@@ -318,21 +246,26 @@ namespace CheckoutDay6
 
         public override bool TryBed()
         {
-            if (!HasBoth)
-            {
-                G.Say("", !S.HasControlGroupFile ? "睡不着。得先去疗程室，弄清楚那杯茶里是什么。" : "还不能睡。疗程室冷柜里那支抑制剂还没拿。", 3.4f);
-                return false;
-            }
             if (Threats.AnyoneAlerted)
             {
                 G.Say("", "外面的还没走。现在躺下等于送死。", 2.6f);
                 return false;
             }
-            return true;
+            if (HasBoth) return true;
+            T.Run(GiveUp(), null);
+            return false;
         }
 
-        public override StoryPhase? Next => null;
-        public override string EndWhen => "第六日　18:00　封楼";
+        /// <summary>Nobody has to go in there. But it will not be there tomorrow.</summary>
+        private IEnumerator GiveUp()
+        {
+            yield return T.Say("", !S.HasControlGroupFile ? "还没弄清楚那杯茶里是什么。天一亮，疗程室的东西就会被收走。" : "冷柜里那支抑制剂还没拿。天一亮，就不在那儿了。");
+            yield return T.Ask("再去看看。", "不去了。躺下，等天亮。");
+            if (T.Choice == 1) LieDownAndEnd();
+        }
+
+        public override StoryPhase? Next => StoryPhase.DaySix;
+        public override string EndWhen => "第六日　天亮";
         public override string EndHead => "第五夜结束";
         public override string EndLine => "天一亮，她会什么都不记得。";
         public override string[] EndNotes
@@ -340,10 +273,14 @@ namespace CheckoutDay6
             get
             {
                 var t = NightTally;
-                return new[] { t[0], t[1], t[2], "我是 08 号。", "抑制剂，只有一支。" };
+                return new[]
+                {
+                    t[0], t[1], t[2],
+                    S.HasControlGroupFile ? "单子上，我是 08 号" : "那杯茶里是什么，没弄清",
+                    S.HasInhibitor ? "抑制剂，只有一支" : "抑制剂，没拿到"
+                };
             }
         }
         public override string[] EndLast => new[] { "接班的人：", "——别来。" };
-        public override string EndHint => "未完";
     }
 }

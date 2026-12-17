@@ -61,9 +61,14 @@ namespace CheckoutDay6
             _running = false;
         }
 
+        /// <summary>Degrees of view given up to see something closer.</summary>
+        public float Lean { get; private set; }
+
         /// <summary>Turn the player's eyes to someone or something else, mid-conversation.</summary>
         public void Look(Transform focus, Npc npc = null)
         {
+            // A small thing pointed out is leant in to; a face is not.
+            Lean = focus != null && npc != null && npc.Face != null && focus != npc.Face ? 24f : 0f;
             if (_npc != null && _npc != npc) _npc.Hush();
             _focus = focus;
             _npc = npc;

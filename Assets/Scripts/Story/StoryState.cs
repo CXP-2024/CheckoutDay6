@@ -11,7 +11,24 @@ namespace CheckoutDay6
     {
         NightFour = 0,
         DayFive = 1,
-        NightFive = 2
+        NightFive = 2,
+        DaySix = 3,
+        /// <summary>Half past five on the sixth day, until the doors are sealed.</summary>
+        LastHour = 4
+    }
+
+    /// <summary>How it ended.</summary>
+    public enum Ending
+    {
+        None = 0,
+        /// <summary>仓皇脱身: out, with nothing to show for it.</summary>
+        Fled = 1,
+        /// <summary>失控档案: out, with the papers.</summary>
+        Exposed = 2,
+        /// <summary>最后一次清醒: out, and somebody else awake to see it.</summary>
+        Lucid = 3,
+        /// <summary>第六日入住: not out.</summary>
+        CheckedIn = 4
     }
 
     /// <summary>What became of the crowbar when the player did the tool-room inventory.</summary>
@@ -51,6 +68,33 @@ namespace CheckoutDay6
         // ---- night five ----
         public bool SawLin, ShortcutOpened, TreatmentOpened, PowerCutOnce;
 
+        /// <summary>The treatment room's lock was bent, not merely dead; the bar came off its nail in the night.</summary>
+        public bool PriedTreatment, TookBarAtNight;
+        /// <summary>Times seen on every night so far. The nurse keeps count.</summary>
+        public int TotalSpotted;
+
+        // ---- day six ----
+        /// <summary>The butler has been through his list.</summary>
+        public bool Reckoned;
+        /// <summary>What he made of it, and whether that shuts the main stairs tonight.</summary>
+        public int SuspicionLevel;
+        public bool FinaleLockdown;
+        public bool ReturnedTool, GaveUpFile;
+        public bool CheckedRegister, WroteLeave, HasFuse, LiftRepaired;
+        public bool HasKey002, HasKey005, HasOfficeKey;
+        public bool GaveInhibitorToMsLin, KeptInhibitor;
+        /// <summary>Told which breaker feeds the front door's magnets.</summary>
+        public bool KnowsFrontCircuit;
+        /// <summary>The hours the day's work has eaten, on top of the minutes actually played.</summary>
+        public int MinutesSpent;
+
+        // ---- the last hour ----
+        public bool HasMasterCard, OfficeOpened, GateForced, BoltsDrawn, DoorForced;
+        public bool AlarmOn, LinHelped, UsedInhibitor, HadSpell;
+        /// <summary>The state this phase opened with, as JSON: where a finished story is picked up again.</summary>
+        public string Dusk = "";
+        public int Ending;
+
         // ---- the tally on the handover slip, kept per phase ----
         public float Elapsed;
         public int TimesSpotted, TimesShot, TimesHid;
@@ -63,6 +107,9 @@ namespace CheckoutDay6
         public bool Flag(string name)
         {
             if (string.IsNullOrEmpty(name)) return true;
+            int and = name.IndexOf('&');
+            if (and >= 0) return Flag(name.Substring(0, and)) && Flag(name.Substring(and + 1));
+            if (name[0] == '!') return !Flag(name.Substring(1));
             if (name.StartsWith("Tool:")) return Tool.ToString() == name.Substring(5);
             FieldInfo f = typeof(StoryState).GetField(name);
             if (f == null || f.FieldType != typeof(bool))
@@ -80,9 +127,31 @@ namespace CheckoutDay6
             s.Phase = phase;
             s.PhaseOpened = false;
             s.Elapsed = 0f;
+            s.TotalSpotted += s.TimesSpotted;
             s.TimesSpotted = s.TimesShot = s.TimesHid = 0;
             return s;
         }
+
+        /// <summary>
+        /// What anyone could work out by daylight from what was left lying about. Fills in, if
+        /// asked, which of the traces there are.
+        /// </summary>
+        public int CountSuspicion(List<string> traces = null)
+        {
+            int n = 0;
+            void Add(string what, int weight) { n += weight; traces?.Add(what); }
+            if (Tool == ToolAction.Loud) Add("hook", 2);
+            else if (TookBarAtNight) Add("nail", 1);
+            if (PriedTreatment) Add("lock", 2);
+            if (ShortcutOpened) Add("hatch", 1);
+            if (WroteBlood) Add("blood", 1);
+            if (RefusedTea) Add("tea", 1);
+            if (TotalSpotted + TimesSpotted >= 4) Add("seen", 1);
+            return n;
+        }
+
+        /// <summary>From here up the house stops pretending.</summary>
+        public const int Suspected = 3;
     }
 
     /// <summary>
@@ -128,6 +197,31 @@ namespace CheckoutDay6
                 if (s != null && Enum.IsDefined(typeof(StoryPhase), s.Phase)) s_checkpoint = s;
             }
             catch (Exception e) { Debug.LogWarning("[Story] save not read: " + e.Message); }
+        }
+
+        private static string EndingsPath => Path.Combine(string.IsNullOrEmpty(Folder) ? Application.persistentDataPath : Folder, "endings.txt");
+
+        /// <summary>The endings this player has come to, kept apart from the save: starting over does not unsee them.</summary>
+        public static List<int> EndingsSeen()
+        {
+            var seen = new List<int>();
+            try
+            {
+                if (File.Exists(EndingsPath))
+                    foreach (string s in File.ReadAllText(EndingsPath).Split(' '))
+                        if (int.TryParse(s, out int e) && e >= 1 && e <= 4 && !seen.Contains(e)) seen.Add(e);
+            }
+            catch (Exception e) { Debug.LogWarning("[Story] endings not read: " + e.Message); }
+            return seen;
+        }
+
+        public static void MarkEnding(Ending ending)
+        {
+            var seen = EndingsSeen();
+            if (seen.Contains((int)ending)) return;
+            seen.Add((int)ending);
+            try { File.WriteAllText(EndingsPath, string.Join(" ", seen)); }
+            catch (Exception e) { Debug.LogWarning("[Story] endings not written: " + e.Message); }
         }
 
         /// <summary>Self-test: forget what is in memory, as if the game had been closed.</summary>

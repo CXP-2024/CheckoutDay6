@@ -32,7 +32,7 @@ namespace CheckoutDay6.Editor
                     var tris = Triangles(r, sweep);
                     if (tris.Count == 0) continue;
                     foreach (int way in new[] { 1, -1 })
-                        for (float angle = 12f; angle <= door.OpenAngle + 0.1f; angle += 4f)
+                        for (float angle = 12f; (door.SwingOnly == 0 || door.SwingOnly == way) && angle <= door.OpenAngle + 0.1f; angle += 4f)
                         {
                             Quaternion turn = door.transform.rotation * Quaternion.Euler(0f, angle * way, 0f);
                             // The leaf but for the hand's breadth at the hinge, which belongs to the frame; and the levers.

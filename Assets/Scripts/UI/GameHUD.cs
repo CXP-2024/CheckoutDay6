@@ -76,7 +76,10 @@ namespace CheckoutDay6
         private CanvasGroup _playGroup, _objGroup, _cornerGroup;
         private Image _dot, _objSlash, _kitIcon, _keyIcon;
         private Hint _prompt, _noteHint, _tabHint;
-        private Text _subtitle, _speaker, _objective, _clock, _kit;
+        private Text _subtitle, _speaker, _objective, _clock, _kit, _countdown;
+        private CanvasGroup _endingGroup;
+        private Text _endingLine, _endingWho;
+        private Hint _endingSkip;
         private Image _damage, _damageLeft, _damageRight, _hideDark, _readDark;
         private Slip _slip, _pauseSlip;
         private bool _hideInCrate;
@@ -90,6 +93,8 @@ namespace CheckoutDay6
         private RectTransform _logo, _sheet;
         private Image _keyOnSheet;
         private Text _chapA, _chapB, _chapC, _pauseWhere, _pauseClock, _shift;
+        private Image _endingShade;
+        private float _shadeNow;
         private Text _endWhen, _endWhy, _endSheetHead, _endLast, _endLast2;
         private Hint _endNext, _talkHint;
         private Menu _talkMenu;
@@ -190,6 +195,7 @@ namespace CheckoutDay6
             BuildChapter();
             BuildPause();
             BuildDeath();
+            BuildEnding();
             BuildEnd();
         }
 
@@ -235,6 +241,9 @@ namespace CheckoutDay6
             _shift = shift;
             _clock = Print(corner, "Clock", Typewriter, 19, 0.22f, Fade(Bone, 0.58f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(138f, 53f));
             Legible(_clock);
+            // How long there is left. Through the day it is a remark; at the end it is the loudest thing in the frame.
+            _countdown = Print(corner, "Countdown", SerifRegular, 25, 0.16f, Fade(Bone, 0.7f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(64f, 92f));
+            Legible(_countdown);
             _kitIcon = MakeImage(corner, "Bandage", Spr(Bandage), new Color(1f, 1f, 1f, 0f));
             Anchor(_kitIcon.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f), new Vector2(322f, 66f), new Vector2(58f, 37f));
             _kit = Print(corner, "Kit", Typewriter, 18, 0.1f, Fade(Bone, 0f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(388f, 53f));
@@ -427,6 +436,30 @@ namespace CheckoutDay6
             SetHint(back, "ESC", "回到标题");
         }
 
+        private void BuildEnding()
+        {
+            _endingGroup = Group(_root, "Ending");
+            var t = (RectTransform)_endingGroup.transform;
+            // The pictures are of lit paper as often as of the dark; the words get a shade of their own.
+            var shade = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 64; y++)
+            {
+                float up = y / 63f;
+                shade.SetPixel(0, y, new Color(1f, 1f, 1f, Mathf.SmoothStep(1f, 0f, (up - 0.5f) / 0.5f)));
+            }
+            shade.Apply();
+            _endingShade = MakeImage(t, "Shade", Sprite.Create(shade, new Rect(0f, 0f, 1f, 64f), new Vector2(0.5f, 0.5f)), Color.black);
+            Anchor(_endingShade.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 460f));
+            _endingLine = Print(t, "Line", SerifRegular, 31, 0.06f, Bone, TextAnchor.UpperCenter, new Vector2(0.5f, 0f), new Vector2(0f, 196f));
+            _endingLine.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _endingLine.rectTransform.sizeDelta = new Vector2(1240f, 120f);
+            Legible(_endingLine);
+            _endingWho = Print(t, "Who", Brush, 38, 0.1f, DryRed, TextAnchor.UpperRight, new Vector2(0.5f, 0f), new Vector2(0f, 204f));
+            Legible(_endingWho);
+            _endingSkip = MakeHint(t, "Skip", new Vector2(1f, 0f), new Vector2(-190f, 62f), false);
+            SetHint(_endingSkip, "ESC", "跳过");
+        }
+
         private void BuildEnd()
         {
             _endGroup = Group(_root, "End");
@@ -461,7 +494,7 @@ namespace CheckoutDay6
                 _endLines[i] = OnPaper(sheet, "Line" + i, Hand, 40, Pen, 84f, Rule(1 + i * 2) - 5f, k, 0.02f);
             var next = OnPaper(sheet, "Next", Hand, 40, Pen, 84f, Rule(13) - 5f, k, 0.02f);
             _endLast = next;
-            var nobody = OnPaper(sheet, "Nobody", Hand, 40, Pen, 420f, Rule(15) - 5f, k, 0.02f);
+            var nobody = OnPaper(sheet, "Nobody", Hand, 40, Pen, 330f, Rule(15) - 5f, k, 0.02f);
             _endLast2 = nobody;
             var seal = MakeImage(sheet, "Seal", Spr(Seal), new Color(1f, 1f, 1f, 0.88f));
             Anchor(seal.rectTransform, TopLeft, TopLeft, Center, new Vector2(800f * k, -Rule(18.4f) * k), new Vector2(74f, 104f));
@@ -730,7 +763,8 @@ namespace CheckoutDay6
             string objective = gm.ObjectiveText ?? "";
             var tasks = gm.Chapter.Tasks;
             var st = gm.Story;
-            string shown = objective + "|" + gm.HasServiceKey + gm.HasSealNotice + Player.Medkits + st.HasKeyring + st.HasBadge07 + st.HasCrowbar + st.HasInhibitor + st.HasControlGroupFile;
+            string shown = objective + "|" + gm.HasServiceKey + gm.HasSealNotice + Player.Medkits + st.HasKeyring + st.HasBadge07 + st.HasCrowbar + st.HasInhibitor + st.HasControlGroupFile
+                + st.HasFuse + st.HasMasterCard + st.HasOfficeKey + st.OfficeOpened + st.HasKey002 + st.HasKey005;
             if (tasks != null) foreach (var task in tasks) shown += task.Text + task.Done;
             if (s.Shown == shown) return;
             s.Shown = shown;
@@ -753,14 +787,24 @@ namespace CheckoutDay6
                 WriteLine(s, s.Items[n], text, ItemX, Rule(8 + n) - 5f);
                 n++;
             }
-            if (st.HasKeyring) Put(KeyIcon, "勤务钥匙　能开楼梯间");
-            else if (gm.HasServiceKey) Put(KeyIcon, "钥匙　开档案室的门");
+            bool six = st.Phase >= StoryPhase.DaySix;
+            if (st.HasFuse) Put(null, "保险丝　换到货梯上");
+            if (st.HasMasterCard) Put(null, "总门禁卡　开正门");
+            else if (st.HasOfficeKey && !st.OfficeOpened) Put(KeyIcon, "管家办公室的钥匙");
+            if (!six && st.HasKeyring) Put(KeyIcon, "勤务钥匙　能开楼梯间");
+            else if (!six && gm.HasServiceKey) Put(KeyIcon, "钥匙　开档案室的门");
+            else if (st.Phase == StoryPhase.DaySix && (st.HasKey002 || st.HasKey005))
+                Put(KeyIcon, "房门钥匙　" + (st.HasKey002 && st.HasKey005 ? "002 和 005" : st.HasKey002 ? "002" : "005"));
             if (Player.Medkits > 0) Put(Bandage, "绷带 " + Player.Medkits + " 卷　按 H 包扎");
             if (st.HasCrowbar) Put(null, "撬棍　能撬开锁着的门");
             if (st.HasInhibitor) Put(null, "抑制剂　能压住发作");
-            if (st.HasControlGroupFile) Put(null, "剂量单　我是 08 号");
+            if (six && st.HasControlGroupFile && gm.HasSealNotice) Put(null, "剂量单和封楼通知　带出去");
+            else
+            {
+                if (st.HasControlGroupFile) Put(null, "剂量单　我是 08 号");
+                if (gm.HasSealNotice) Put(null, "封楼通知　第六日 18:00");
+            }
             if (st.HasBadge07) Put(null, "07 号的工牌");
-            if (gm.HasSealNotice) Put(null, "封楼通知　第六日 18:00");
             if (n == 0) Put(null, "什么也没有。");
             for (int i = n; i < s.Items.Length; i++)
             {
@@ -1116,7 +1160,7 @@ namespace CheckoutDay6
         /// <summary>The phase's clock as a film timecode, from the hour it opens at.</summary>
         private static string Clock(float nightSeconds)
         {
-            int s = (GameManager.Instance.Chapter.ClockStart + Mathf.FloorToInt(Mathf.Max(0f, nightSeconds))) % 86400;
+            int s = Mathf.FloorToInt(GameManager.Instance.Chapter.ClockNow(nightSeconds)) % 86400;
             return $"{s / 3600:00}:{s / 60 % 60:00}:{s % 60:00}";
         }
 
@@ -1136,7 +1180,8 @@ namespace CheckoutDay6
             bool title = gm.AtTitle;
             bool dead = gm.IsDead, ended = gm.IsEnded;
             bool paused = gm.IsPaused && !dead && !ended && !title;
-            bool modal = title || paused || ended || dead;
+            bool modal = title || paused || ended || dead || gm.InEnding;
+            UpdateEnding(gm);
             if (modal && !_wasModal)
             {
                 _modalSince = now;
@@ -1356,6 +1401,12 @@ namespace CheckoutDay6
             // The corner: always there, always faint. What is carried shows as the thing itself.
             _clock.text = Clock(gm.NightElapsed);
             _shift.text = gm.Chapter.ShiftName;
+            _countdown.text = gm.Chapter.Countdown;
+            float urgent = gm.Chapter.Urgency;
+            var late = Color.Lerp(Fade(Bone, 0.72f), DryRed, Mathf.Clamp01(urgent * 4f));
+            late.a = urgent > 0f ? Mathf.Lerp(0.85f, 1f, 0.5f + 0.5f * Mathf.Sin(now * Mathf.Lerp(2f, 6f, urgent))) : late.a;
+            _countdown.color = late;
+            _countdown.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.4f, Mathf.SmoothStep(0f, 1f, urgent * 2f));
             float hurt = 1f - Mathf.Clamp01(Player.Health / Player.MaxHealth);
             bool kit = Player.Medkits > 0;
             // A bandage worth reaching for asks to be noticed.
@@ -1460,6 +1511,26 @@ namespace CheckoutDay6
 
         private const float DeathWhenY = 402f;
 
+        /// <summary>The last pictures: nothing over them but what is being thought.</summary>
+        private void UpdateEnding(GameManager gm)
+        {
+            var stage = EndingStage.Instance;
+            bool on = gm.InEnding && stage != null;
+            _endingGroup.alpha = on ? 1f : 0f;
+            if (!on) return;
+            _endingLine.text = stage.Text;
+            _endingWho.text = stage.Who;
+            float w = Mathf.Min(Width(_endingLine), _endingLine.rectTransform.sizeDelta.x);
+            float lead = stage.Who.Length > 0 ? (Width(_endingWho) + 26f) * 0.5f : 0f;
+            _endingLine.rectTransform.anchoredPosition = new Vector2(lead, 196f);
+            _endingWho.rectTransform.anchoredPosition = new Vector2(lead - w * 0.5f - 26f, 204f);
+            SetAlpha(_endingLine, stage.TextAlpha);
+            _shadeNow = Mathf.MoveTowards(_shadeNow, stage.Text.Length > 0 ? 0.8f : 0.3f, Time.unscaledDeltaTime * 0.8f);
+            SetAlpha(_endingShade, _shadeNow);
+            SetAlpha(_endingWho, stage.TextAlpha);
+            _endingSkip.Group.alpha = Mathf.Clamp01(stage.Age - 3f) * 0.4f;
+        }
+
         private void UpdateDeath(GameManager gm, bool dead, float page, float now)
         {
             _deathGroup.alpha = dead ? page : 0f;
@@ -1487,6 +1558,10 @@ namespace CheckoutDay6
             if (Player.IsHiding) target = Player.IsConcealed ? Closeness() * 0.55f : 0f;
             if (DebugDanger >= 0f) target = DebugDanger;
             if (modal || Talk.Active) target = 0f;
+            // Not danger, but the same lens: the floor tips.
+            float spell = modal ? 0f : GameManager.Instance.Chapter.Spell;
+            target = Mathf.Max(target, spell * 0.85f);
+            blur = Mathf.Max(blur, spell * 0.45f);
             _danger = Mathf.MoveTowards(_danger, target, dt * (target > _danger ? 2.2f : 0.7f));
 
             _beat += Time.deltaTime * Mathf.Lerp(64f, 126f, _danger) / 60f;
