@@ -66,10 +66,14 @@ namespace CheckoutDay6
             if (Physics.Raycast(ray, out RaycastHit hit, InteractRange, InteractLayers, QueryTriggerInteraction.Collide))
             {
                 IInteractable interactable = hit.collider.GetComponentInParent<IInteractable>();
-                if (interactable != null)
+                // With a tray in the hand there is no third thing the player can do with it.
+                bool full = _player.Actions != null && _player.Actions.Carrying &&
+                            (interactable is NoteInteractable || interactable is PickupInteractable || interactable is HidingSpot || interactable is BedInteractable);
+                if (interactable != null && !full)
                 {
                     CurrentTarget = interactable;
                     PrimaryPrompt = interactable.GetPromptText(_player) ?? "";
+                    if (PrimaryPrompt.Length == 0) CurrentTarget = null;
                 }
             }
         }

@@ -34,6 +34,10 @@ namespace CheckoutDay6
         public NoiseReactiveDoor Thumper;
         /// <summary>Stage dressing holds the leaf where it put it (the title screen's door ajar).</summary>
         [System.NonSerialized] public bool Frozen;
+        /// <summary>Held on the chain: open this many degrees into the room, though it counts as shut.</summary>
+        [System.NonSerialized] public float AjarAngle;
+        /// <summary>Holds however long it is beaten on.</summary>
+        public bool Sturdy;
 
         [Header("Noise (metres)")]
         public float OpenNoise = 7f;
@@ -91,13 +95,13 @@ namespace CheckoutDay6
 
             // A weighted leaf on a spring: it gathers speed, swings a touch past and settles,
             // and when it closes it meets the frame and stops dead.
-            float target = IsOpen ? OpenAngle * _swingSign : 0f;
+            float target = IsOpen ? OpenAngle * _swingSign : AjarAngle * _swingSign;
             // The last few degrees of a closing door are pulled home by the latch.
             float stiffness = !IsOpen && Mathf.Abs(_angle) < 9f ? Mathf.Max(_stiffness, 70f) : _stiffness;
             float damping = 2f * Mathf.Sqrt(stiffness) * (IsOpen ? 0.82f : 1.0f);
             _angleVel += ((target - _angle) * stiffness - _angleVel * damping) * dt;
             _angle += _angleVel * dt;
-            if (!IsOpen && Mathf.Abs(_angle) < 1.6f && Mathf.Abs(_angleVel) < 40f) { _angle = 0f; _angleVel = 0f; }
+            if (!IsOpen && AjarAngle <= 0f && Mathf.Abs(_angle) < 1.6f && Mathf.Abs(_angleVel) < 40f) { _angle = 0f; _angleVel = 0f; }
             if (!IsOpen && _angle * _swingSign < 0f) { _angle = 0f; _angleVel = 0f; }
             HingePivot.localRotation = _closedRot * Quaternion.Euler(0f, _angle + shake * 0.5f, 0f);
         }
@@ -114,6 +118,8 @@ namespace CheckoutDay6
 
         public string GetPromptText(FirstPersonController player)
         {
+            string told = GameManager.Instance?.Chapter?.DoorPrompt(this);
+            if (told != null) return told;
             if (Lock == DoorLock.Sealed) return $"[E] {DoorName}";
             if (Lock == DoorLock.NeedsServiceKey)
             {
@@ -129,6 +135,7 @@ namespace CheckoutDay6
         public void Interact(FirstPersonController player)
         {
             var gm = GameManager.Instance;
+            if (gm != null && gm.Chapter.DoorUsed(this)) return;
 
             if (Lock == DoorLock.Sealed)
             {
@@ -182,6 +189,23 @@ namespace CheckoutDay6
             }
             GameAudio.Instance?.PlayDoor(transform.position, quiet, !IsOpen);
             SoundEmitter.Emit(transform.position, quiet ? QuietOpenNoise : OpenNoise, SoundCategory.PlayerDoorOrProp, actor);
+        }
+
+        /// <summary>Dressing the scene: open or shut already, with nobody's hand on it.</summary>
+        public void SetOpenNow(bool open, float sign = 1f)
+        {
+            IsOpen = open;
+            _swingSign = sign;
+            _angle = open ? OpenAngle * sign : 0f;
+            _angleVel = 0f;
+            HingePivot.localRotation = _closedRot * Quaternion.Euler(0f, _angle, 0f);
+        }
+
+        /// <summary>Something has thrown its weight against the leaf.</summary>
+        public void Shudder()
+        {
+            _rattle = 0.35f;
+            _angleVel += 60f * _swingSign;
         }
 
         /// <summary>The inspector carries keys, so only sealed doors stop him.</summary>

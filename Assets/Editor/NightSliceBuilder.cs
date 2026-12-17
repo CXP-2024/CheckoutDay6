@@ -14,9 +14,11 @@ using UnityEngine.Rendering.Universal;
 namespace CheckoutDay6.Editor
 {
     /// <summary>
-    /// Generates Assets/Scenes/NightSlice.unity from code: one guest floor with a ring
-    /// corridor, the staff dormitory, linen room, archive, pantry and a vacant guest room,
-    /// lit for night, with the player, the inspector and a NavMesh baked from colliders.
+    /// Generates Assets/Scenes/NightSlice.unity from code: the guest floor with its ring
+    /// corridor and rooms, the dining and treatment rooms in the east wing, the stairs and the
+    /// service floor below, with the player, everybody in the house and a NavMesh baked from
+    /// colliders. The new floors are in NightSliceBuilder.Floors.cs; what belongs to one phase
+    /// of the story (light, people, sound) is in NightSliceBuilder.Phases.cs.
     ///
     /// Menu: CheckoutDay6 > Build Night Slice Scene
     /// Batch: Unity.exe -batchmode -projectPath . -executeMethod CheckoutDay6.Editor.NightSliceBuilder.BuildBatch -ckOut DIR -quit
@@ -27,7 +29,7 @@ namespace CheckoutDay6.Editor
     ///   core          x -5 .. 5, z -3 .. 3   linen room (west) | archive (east)
     ///   south rooms   z -10.2 .. -5.2  staff dorm | stairwell (sealed) | pantry
     /// </summary>
-    public static class NightSliceBuilder
+    public static partial class NightSliceBuilder
     {
         public const string ScenePath = "Assets/Scenes/NightSlice.unity";
 
@@ -90,17 +92,27 @@ namespace CheckoutDay6.Editor
             _views = Group("DevViews");
 
             MakeMaterials();
+            FloorMaterials();
             BuildShell();
+            BuildNewFloors();
             BuildDoors();
+            BuildNewDoors();
             FurnishDorm();
             FurnishLinen();
             FurnishArchive();
             FurnishPantry();
             FurnishRoom006();
             DressCorridor();
+            FurnishGuests();
+            DressDoorstep();
+            FurnishDining();
+            FurnishTreatment();
+            FurnishBelow();
             BuildLighting();
+            BuildPhaseLight();
             DressTitle();
             BuildMarkers();
+            BuildPhaseViews();
 
             SliceKit.MarkStatic(_geo.gameObject);
             SliceKit.MarkStatic(_props.gameObject);
@@ -108,8 +120,11 @@ namespace CheckoutDay6.Editor
 
             var player = BuildPlayer();
             var inspector = BuildInspector();
+            When(inspector.gameObject, true, false, true);
+            BuildPeople();
             BuildSystems(player);
             BakeNavMesh(inspector);
+            CheckDoorSwings();
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -257,7 +272,6 @@ namespace CheckoutDay6.Editor
             Slab("Floor_Linen", -5f, 0f, -3f, 3f, -0.2f, 0f, concrete);
             Slab("Floor_Archive", 0f, 5f, -3f, 3f, -0.2f, 0f, dormFloor);
             Slab("Floor_006", 0f, 3.6f, 5.2f, 10.2f, -0.2f, 0f, guestFloor);
-            // One ceiling and a dark ground plate under the sealed parts of the plan.
             // The ceiling is laid in tiles rather than as one slab: a shadow map bends a
             // triangle that reaches far outside what it covers, and a roof made of two of
             // them let moonlight in along the tops of the walls.
@@ -266,38 +280,42 @@ namespace CheckoutDay6.Editor
             const int tilesX = 6, tilesZ = 8;
             for (int i = 0; i < tilesX; i++)
                 for (int j = 0; j < tilesZ; j++)
+                {
+                    // Over the flight that goes up there is no ceiling; BuildStairs closes the shaft.
+                    if (i == 3 && j < 2) continue;
                     Slab($"Ceiling_{i}_{j}", Mathf.Lerp(-7.4f, 7.4f, i / (float)tilesX), Mathf.Lerp(-7.4f, 7.4f, (i + 1) / (float)tilesX),
                         Mathf.Lerp(-10.4f, 10.4f, j / (float)tilesZ), Mathf.Lerp(-10.4f, 10.4f, (j + 1) / (float)tilesZ), H, H + 0.25f, ceiling, false, roof);
-            Slab("Ground", -9f, 9f, -12f, 12f, -0.45f, -0.21f, _cap, false);
+                }
 
-            Finish N = _fNone, C = _fCorridor, D = _fDorm, G = _fGuest, S = _fService, A = _fArchive;
+            Finish N = _fNone, C = _fCorridor, D = _fDorm, G = _fGuest, S = _fService, A = _fArchive, K = _fDining, M = _fClinic, R = _fStair;
 
             // Exterior. "Left" of a wall is the side to your left walking from the first point to the second.
             Wall(-7.2f, -10.2f, -7.2f, -5.2f, N, D, true, false, WindowAt(2.5f));
             Wall(-7.2f, -5.2f, -7.2f, 5.2f, N, C, false, false, WindowAt(3.2f), WindowAt(7.2f));
-            Wall(-7.2f, 5.2f, -7.2f, 10.2f, N, N, false, true);
-            Wall(7.2f, -10.2f, 7.2f, -5.2f, S, N, true, false);
-            Wall(7.2f, -5.2f, 7.2f, 5.2f, C, N, false, false);
+            Wall(-7.2f, 5.2f, -7.2f, 10.2f, N, G, false, true, WindowAt(2.6f));
+            Wall(7.2f, -10.2f, 7.2f, -5.2f, S, K, true, false);
+            Wall(7.2f, -5.2f, 7.2f, -1.4f, C, K, false, false, DoorAt(1.3f));
+            Wall(7.2f, -1.4f, 7.2f, 5.2f, C, M, false, false, DoorAt(1.6f));
             Wall(7.2f, 5.2f, 7.2f, 10.2f, N, N, false, true);
             Wall(-7.2f, -10.2f, -2.4f, -10.2f, D, N, true, false);
-            Wall(-2.4f, -10.2f, 2.4f, -10.2f, N, N, false, false);
+            Wall(-2.4f, -10.2f, 2.4f, -10.2f, R, N, false, false);
             Wall(2.4f, -10.2f, 7.2f, -10.2f, S, N, false, true);
-            Wall(-7.2f, 10.2f, 0f, 10.2f, N, N, true, false);
+            Wall(-7.2f, 10.2f, 0f, 10.2f, N, G, true, false);
             Wall(0f, 10.2f, 3.6f, 10.2f, N, G, false, false);
             Wall(3.6f, 10.2f, 7.2f, 10.2f, N, N, false, true);
 
             // Corridor / room walls.
-            Wall(-7.2f, 5.2f, 0f, 5.2f, N, C, true, false, DoorAt(1.8f), DoorAt(5.4f));
+            Wall(-7.2f, 5.2f, 0f, 5.2f, G, C, true, false, DoorAt(1.8f), DoorAt(5.4f));
             Wall(0f, 5.2f, 3.6f, 5.2f, G, C, false, false, DoorAt(1.8f));
             Wall(3.6f, 5.2f, 7.2f, 5.2f, N, C, false, true, DoorAt(1.8f));
-            Wall(0f, 5.2f, 0f, 10.2f, N, G, true, true);
+            Wall(0f, 5.2f, 0f, 10.2f, G, G, true, true);
             Wall(3.6f, 5.2f, 3.6f, 10.2f, G, N, true, true);
 
             Wall(-7.2f, -5.2f, -2.4f, -5.2f, C, D, true, false, DoorAt(2.4f));
-            Wall(-2.4f, -5.2f, 2.4f, -5.2f, C, N, false, false, DoorAt(2.4f, 1.2f));
+            Wall(-2.4f, -5.2f, 2.4f, -5.2f, C, R, false, false, DoorAt(2.4f, 1.2f));
             Wall(2.4f, -5.2f, 7.2f, -5.2f, C, S, false, true, DoorAt(2.4f));
-            Wall(-2.4f, -10.2f, -2.4f, -5.2f, D, N, true, true);
-            Wall(2.4f, -10.2f, 2.4f, -5.2f, N, S, true, true);
+            Wall(-2.4f, -10.2f, -2.4f, -5.2f, D, R, true, true);
+            Wall(2.4f, -10.2f, 2.4f, -5.2f, R, S, true, true);
 
             // Core.
             Wall(-5f, 3f, 0f, 3f, C, S, true, false, DoorAt(2.5f));
@@ -323,7 +341,7 @@ namespace CheckoutDay6.Editor
 
         private static void Wall(float ax, float az, float bx, float bz, Finish left, Finish right, bool extendA, bool extendB, params Opening[] openings)
         {
-            Vector3 a = new Vector3(ax, 0f, az), b = new Vector3(bx, 0f, bz);
+            Vector3 a = new Vector3(ax, _level, az), b = new Vector3(bx, _level, bz);
             Vector3 dir = (b - a).normalized;
             float len = Vector3.Distance(a, b);
             var go = new GameObject($"Wall_{ax:F1}_{az:F1}__{bx:F1}_{bz:F1}");
@@ -441,7 +459,7 @@ namespace CheckoutDay6.Editor
         {
             var root = new GameObject(name).transform;
             root.SetParent(_doors, false);
-            root.position = new Vector3(x, 0f, z);
+            root.position = new Vector3(x, _level, z);
             root.rotation = Quaternion.LookRotation(Vector3.Cross(wallDir, Vector3.up), Vector3.up);
 
             float fd = T + 0.05f;
@@ -510,7 +528,7 @@ namespace CheckoutDay6.Editor
             }
 
             var door = root.gameObject.AddComponent<DoorInteractable>();
-            door.DoorName = label.Length <= 3 ? label + " 房门" : label + "的门";
+            door.DoorName = char.IsDigit(label[0]) ? label + " 房门" : label + "的门";
             door.HingePivot = pivot;
             door.Levers = levers.ToArray();
             door.Width = width;
@@ -903,7 +921,7 @@ namespace CheckoutDay6.Editor
         {
             SliceKit.Prop("GothicBed_01", _props, new Vector3(1.05f, 0f, 9.03f), 180f);
             SliceKit.Prop("ClassicNightstand_01", _props, new Vector3(2.2f, 0f, 9.84f), 180f);
-            SliceKit.Prop("ArmChair_01", _props, new Vector3(0.75f, 0f, 6.1f), 40f);
+            SliceKit.Prop("ArmChair_01", _props, new Vector3(0.72f, 0f, 6.5f), 40f);
             Wardrobe("Spot_006Wardrobe", 3.2f, 7.4f, -90f);
         }
 
@@ -926,14 +944,7 @@ namespace CheckoutDay6.Editor
             stain.SetTextureScale("_BaseMap", new Vector2(1f / 1.3f, 1f / 0.9f));
             stain.SetTextureOffset("_BaseMap", new Vector2(0.5f, 0.5f));
 
-            var tray = new GameObject("Tray_008").transform;
-            tray.SetParent(_props, false);
-            tray.position = new Vector3(6.15f, 0f, 4.9f);
-            tray.rotation = Quaternion.Euler(0f, -8f, 0f);
-            SliceKit.Piece("Tray", tray, new Vector3(0f, 0.012f, 0f), new Vector3(0.46f, 0.024f, 0.32f), _darkMetal);
-            SliceKit.Piece("Plate", tray, new Vector3(-0.07f, 0.03f, 0f), new Vector3(0.22f, 0.012f, 0.22f), _paper);
-            SliceKit.Piece("Cover", tray, new Vector3(-0.07f, 0.07f, 0f), new Vector3(0.18f, 0.07f, 0.18f), _brass);
-            SliceKit.Piece("Cup", tray, new Vector3(0.15f, 0.06f, 0.06f), new Vector3(0.07f, 0.08f, 0.07f), _paper);
+            LaidTray("008", _props, new Vector3(6.15f, 0f, 4.9f), -8f);
         }
 
         // ------------------------------------------------------------------ the title screen's set
@@ -1151,6 +1162,7 @@ namespace CheckoutDay6.Editor
             atmosphere.transform.SetParent(_lights, false);
             atmosphere.Ambient = new Color(0.012f, 0.014f, 0.02f);
             atmosphere.Apply();
+            _atmosphere = atmosphere;
 
             // Shadowless fill from three directions stands in for bounced light, so the dark
             // parts of the floor keep some shape instead of going to pure black.
@@ -1172,8 +1184,8 @@ namespace CheckoutDay6.Editor
             // Everything between the moon and the room has to be in the shadow map as it
             // is. With the default near plane the roof and outer walls lie in front of it
             // and are flattened onto it, which let a wedge of moonlight in under the ceiling
-            // from some angles. 25 m is more than the building measures along the light.
-            moon.shadowNearPlane = 25f;
+            // from some angles. 32 m is more than the building measures along the light.
+            moon.shadowNearPlane = 32f;
 
             // Night mode: most wall lamps are off. One per stretch stays on, some of them failing.
             Sconce("Sconce_N_West", new Vector3(-3.6f, 1.85f, 5.1f), Vector3.back, true, 11f, 0.75f);
@@ -1245,6 +1257,7 @@ namespace CheckoutDay6.Editor
             vol.transform.SetParent(_lights, false);
             vol.isGlobal = true;
             vol.sharedProfile = profile;
+            _look = vol;
         }
 
         // ------------------------------------------------------------------ markers and test views
@@ -1346,6 +1359,8 @@ namespace CheckoutDay6.Editor
             actions.ReadLightIntensity = 0.16f;
 
             fpc.Arms = BuildViewArms(camGo.transform, cam, fpc, torch);
+            SliceKit.SetLayerRecursive(_crowbarView.gameObject, 2);
+            actions.Crowbar = _crowbarView;
             return fpc;
         }
 
@@ -2116,6 +2131,8 @@ namespace CheckoutDay6.Editor
             var gm = go.AddComponent<GameManager>();
             gm.Player = player;
             BuildAudio(go);
+            BuildStoryAudio(go.GetComponent<GameAudio>());
+            BuildDirector(go, player);
             var hud = go.AddComponent<GameHUD>();
             hud.Player = player;
             hud.Interactor = player.GetComponent<PlayerInteractor>();
@@ -2367,12 +2384,13 @@ namespace CheckoutDay6.Editor
             settings.agentRadius = 0.3f;
             settings.agentHeight = 1.9f;
             settings.agentClimb = 0.25f;
-            settings.agentSlope = 30f;
+            settings.agentSlope = 36f;
             settings.overrideVoxelSize = true;
             settings.voxelSize = 0.075f;
             settings.minRegionArea = 2f;
 
-            var bounds = new Bounds(new Vector3(0f, 1.2f, 0f), new Vector3(16f, 3.2f, 22f));
+            // Both floors and the stairs between them.
+            var bounds = new Bounds(new Vector3(3.2f, -0.4f, 0f), new Vector3(22.4f, 6.4f, 22f));
             var sources = new List<NavMeshBuildSource>();
             UnityEngine.AI.NavMeshBuilder.CollectSources(bounds, 1, NavMeshCollectGeometry.PhysicsColliders, 0, NavIgnore, sources);
             var data = UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
@@ -2402,7 +2420,11 @@ namespace CheckoutDay6.Editor
             }
             foreach (var p in inspector.PatrolPoints) Reach("patrol " + p.name, p.position);
             foreach (var s in UnityEngine.Object.FindObjectsByType<HidingSpot>(FindObjectsSortMode.None)) Reach("check point of " + s.name, s.CheckPoint.position);
-            foreach (Transform m in _marks) if (m.name.StartsWith("Mark_")) Reach(m.name, m.position);
+            foreach (Transform m in _marks) {
+                if (m.name.StartsWith("Mark_")) Reach(m.name, m.position);
+                else if (m.name.StartsWith("Haunt_") || m.name == "PatrolNightFive")
+                    foreach (Transform p in m) Reach(m.name + "/" + p.name, p.position);
+            }
             // Nothing may stand where the player steps out of a hiding spot.
             foreach (var s in UnityEngine.Object.FindObjectsByType<HidingSpot>(FindObjectsSortMode.None))
             {
@@ -2426,8 +2448,12 @@ namespace CheckoutDay6.Editor
             var torch = player.Flashlight;
             var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
             int n = 0;
+            string only = ArgValue("-ckViews");
+            _viewPhase = (StoryPhase)(-1);
             foreach (Transform v in views.transform)
             {
+                if (only != null && !v.name.StartsWith(only)) continue;
+                DressForView(v.name);
                 cam.transform.SetPositionAndRotation(v.position, v.rotation);
                 torch.enabled = v.name.EndsWith("_F");
                 cam.targetTexture = rt;
@@ -2469,6 +2495,7 @@ namespace CheckoutDay6.Editor
             Report.AppendLine($"{n} editor views rendered");
 
             // The title screen's set, dressed and filmed with its own camera.
+            DressForView("title");
             var stage = UnityEngine.Object.FindFirstObjectByType<TitleStage>();
             if (stage != null && stage.StageCamera != null)
             {

@@ -182,7 +182,9 @@ namespace CheckoutDay6.Editor
         public static Material Textured(string name, string texId, float metresPerTile, Color tint, float smoothness, float normalStrength = 1f)
         {
             var m = GetOrCreate(name);
-            var diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{texId}/{texId}_diff_1k.jpg");
+            // A few sets come in several colours and name the first one differently.
+            var diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{texId}/{texId}_diff_1k.jpg")
+                       ?? AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{texId}/{texId}_coll1_1k.jpg");
             string norPath = $"{TexDir}/{texId}/{texId}_nor_gl_1k.jpg";
             var imp = AssetImporter.GetAtPath(norPath) as TextureImporter;
             if (imp != null && imp.textureType != TextureImporterType.NormalMap)

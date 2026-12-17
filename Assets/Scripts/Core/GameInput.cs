@@ -81,6 +81,14 @@ namespace CheckoutDay6
         /// <summary>Self-test hook: behave as if E were pressed during the whole next frame.</summary>
         public static void SimulateInteractNextFrame() => _interactSimulatedFrame = Time.frameCount + 1;
 
+        public enum Press { None, Flashlight, Click, WheelUp, WheelDown }
+        private static Press _simulated;
+        private static int _simulatedFrame = -1;
+
+        /// <summary>Self-test hook: behave as if this were pressed during the whole next frame.</summary>
+        public static void SimulateNextFrame(Press press) { _simulated = press; _simulatedFrame = Time.frameCount + 1; }
+        private static bool Simulated(Press press) => _simulatedFrame == Time.frameCount && _simulated == press;
+
         public static bool GetInteractPressed()
         {
             if (_interactConsumedFrame == Time.frameCount) return false;
@@ -115,6 +123,7 @@ namespace CheckoutDay6
 
         public static bool GetFlashlightPressed()
         {
+            if (Simulated(Press.Flashlight)) return true;
             if (Suppressed) return default;
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;
@@ -175,6 +184,7 @@ namespace CheckoutDay6
 
         public static bool GetLeftClickPressed()
         {
+            if (Simulated(Press.Click)) return true;
             if (Suppressed) return default;
 #if ENABLE_INPUT_SYSTEM
             var mouse = Mouse.current;
@@ -185,9 +195,34 @@ namespace CheckoutDay6
 
         // ---- menus ----
 
-        /// <summary>-1 for "up one item", +1 for "down one item", on the frame the key goes down.</summary>
+        private static float _lastNotch = -1f;
+
+        /// <summary>
+        /// The wheel as a menu key: -1 up, +1 down. A free-spinning wheel or a touchpad sends a
+        /// stream of small turns; one line at a time is as fast as anyone can read.
+        /// </summary>
+        private static int WheelStep()
+        {
+            if (Simulated(Press.WheelUp)) return -1;
+            if (Simulated(Press.WheelDown)) return 1;
+            if (Suppressed) return 0;
+            float turn = 0f;
+#if ENABLE_INPUT_SYSTEM
+            var mouse = Mouse.current;
+            if (mouse != null) turn = mouse.scroll.ReadValue().y;
+#else
+            turn = Input.mouseScrollDelta.y;
+#endif
+            if (Mathf.Approximately(turn, 0f) || Time.unscaledTime - _lastNotch < 0.1f) return 0;
+            _lastNotch = Time.unscaledTime;
+            return turn > 0f ? -1 : 1;
+        }
+
+        /// <summary>-1 for "up one item", +1 for "down one item": the wheel, W/S or the arrow keys.</summary>
         public static int GetMenuStep()
         {
+            int wheel = WheelStep();
+            if (wheel != 0) return wheel;
             if (Suppressed) return 0;
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;

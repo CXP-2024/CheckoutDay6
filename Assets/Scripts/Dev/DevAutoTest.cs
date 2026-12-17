@@ -15,7 +15,7 @@ namespace CheckoutDay6
     /// writes PASS / FAIL lines to autotest.txt before quitting. Without the argument it
     /// does nothing.
     /// </summary>
-    public class DevAutoTest : MonoBehaviour
+    public partial class DevAutoTest : MonoBehaviour
     {
         private string _dir;
         private bool _shotsOnly;
@@ -33,6 +33,10 @@ namespace CheckoutDay6
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-ckAutoTest") < 0) return;
             GameInput.Suppressed = true;
             GameSettings.ReadOnly = true;
+            // Its own save file: the player's night is not the test's to overwrite.
+            string[] args = Environment.GetCommandLineArgs();
+            int dir = Array.IndexOf(args, "-ckAutoTest") + 1;
+            if (dir < args.Length) { Directory.CreateDirectory(args[dir]); StorySave.Folder = args[dir]; }
             // Silent too: an off-screen test should not fire gunshots out of the speakers.
             AudioListener.volume = 0f;
         }
@@ -355,6 +359,12 @@ namespace CheckoutDay6
                 yield break;
             }
 
+            if (StoryArg().Length > 0)
+            {
+                yield return StoryOnly(StoryArg());
+                yield break;
+            }
+
             // Let the title card finish before looking at anything.
             yield return new WaitForSecondsRealtime(_gm.IntroDuration + 1.2f);
 
@@ -366,6 +376,7 @@ namespace CheckoutDay6
                 int n = 0;
                 foreach (Transform v in views.transform)
                 {
+                    if (v.name.StartsWith("D5") || v.name.StartsWith("N5")) continue;
                     _player.TeleportTo(new Vector3(v.position.x, 0.02f, v.position.z), v.rotation);
                     float pitch = v.eulerAngles.x > 180f ? v.eulerAngles.x - 360f : v.eulerAngles.x;
                     _player.SetLook(v.eulerAngles.y, pitch);
@@ -723,7 +734,7 @@ namespace CheckoutDay6
 
                 // ---- crate: over the side, lid down, out again
                 HidingSpot crate = null;
-                foreach (var hs in HidingSpot.AllSpots) if (hs.SpotType == HidingType.WoodenCrate) crate = hs;
+                foreach (var hs in HidingSpot.AllSpots) if (hs.SpotType == HidingType.WoodenCrate && hs.transform.position.y > -1f) crate = hs;
                 if (crate != null)
                 {
                     Vector3 before = crate.ExitPoint.position + crate.ExitPoint.forward * 0.5f;
@@ -832,6 +843,14 @@ namespace CheckoutDay6
                 yield return null;
                 yield return null;
             }
+
+            // ---------------- and on into day five ----------------
+            _gm.TurnPage();
+            yield return Arrive();
+            Check("the page after night four is day five, with the key and the notice along", _gm.Story.Phase == StoryPhase.DayFive && _gm.HasServiceKey && _gm.HasSealNotice && !_gm.AtTitle);
+            yield return DayFiveFlow();
+            yield return NightFiveFlow();
+            yield return PryFlow();
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

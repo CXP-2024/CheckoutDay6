@@ -352,6 +352,13 @@ namespace CheckoutDay6
                 ? hit.distance : fullAt;
             // A paper held up to read counts as the nearest thing in the beam.
             if (Actions != null && Actions.HoldingPaper) d = Mathf.Min(d, 0.35f);
+            // Someone coming at you down the beam has a face, not a white blaze.
+            foreach (var sick in InfectedAI.All)
+            {
+                if (sick == null || !sick.isActiveAndEnabled && !sick.gameObject.activeInHierarchy) continue;
+                Vector3 to = sick.HeadAt - beam.position;
+                if (to.sqrMagnitude < fullAt * fullAt && Vector3.Angle(beam.forward, to) < 30f) d = Mathf.Min(d, Mathf.Max(0.6f, to.magnitude * 1.05f));
+            }
             float level = Mathf.Clamp((d * d) / (fullAt * fullAt), 0.004f, 1f);
             Flashlight.intensity = Mathf.Lerp(Flashlight.intensity, _flashlightFull * level, Time.unscaledDeltaTime * 7f);
         }
@@ -392,7 +399,7 @@ namespace CheckoutDay6
                 _pitch = 0f;
                 CamHeight = spot.EyeHeight;
                 EndScripted(false);
-                OnConcealed(InspectorAI.AnyoneSeesPlayer);
+                OnConcealed(Threats.AnyoneSeesPlayer);
             }
         }
 
@@ -406,8 +413,8 @@ namespace CheckoutDay6
             if (seen)
             {
                 spot.RegisterEntry(true);
-                InspectorAI.NotifyPlayerHid(spot, true);
-                GameManager.Instance?.Say("", "她看见你躲进去了。", 2.4f);
+                Threats.NotifyPlayerHid(spot, true);
+                GameManager.Instance?.Say("", GameManager.Instance.IsNight && InfectedAI.AnyoneHunting ? "外面的东西看见你躲进去了。" : "她看见你躲进去了。", 2.4f);
             }
         }
 

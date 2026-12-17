@@ -89,7 +89,15 @@ namespace CheckoutDay6
         private CanvasGroup _titleGroup, _titleFront, _chapterGroup, _pauseGroup, _deathGroup, _endGroup;
         private RectTransform _logo, _sheet;
         private Image _keyOnSheet;
-        private Text _chapA, _chapB, _chapC, _pauseWhere, _pauseClock;
+        private Text _chapA, _chapB, _chapC, _pauseWhere, _pauseClock, _shift;
+        private Text _endWhen, _endWhy, _endSheetHead, _endLast, _endLast2;
+        private Hint _endNext, _talkHint;
+        private Menu _talkMenu;
+        private string[] _talkShown;
+        /// <summary>Self-test: the answer the stroke is under.</summary>
+        public int AnswerSelected => _talkMenu.Selected;
+        private Image[] _talkInk;
+        private bool _endLaid;
         private Image _chapSeal, _chapSlash;
         private Text _deathWhen, _deathClock, _deathWhy, _endHead;
         private Text[] _endLines;
@@ -224,6 +232,7 @@ namespace CheckoutDay6
             var shift = Print(corner, "Shift", SerifLight, 17, 0.6f, Fade(Bone, 0.5f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(64f, 54f));
             shift.text = "夜班";
             Legible(shift);
+            _shift = shift;
             _clock = Print(corner, "Clock", Typewriter, 19, 0.22f, Fade(Bone, 0.58f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(138f, 53f));
             Legible(_clock);
             _kitIcon = MakeImage(corner, "Bandage", Spr(Bandage), new Color(1f, 1f, 1f, 0f));
@@ -237,9 +246,29 @@ namespace CheckoutDay6
             _tabHint = MakeHint(play, "TabHint", new Vector2(1f, 0f), new Vector2(-318f, 62f), false);
             SetHint(_tabHint, "TAB", "随身记的那张纸");
 
+            // What the player might say, in their own hand, beside whoever they are talking to.
+            _talkMenu = MakeMenu(play, "Answers", new Vector2(0.5f, 0.5f), new Vector2(150f, -20f), 78f, 42, Hand,
+                Do("", "", false, () => Talk.Instance.Pick(0)),
+                Do("", "", false, () => Talk.Instance.Pick(1)),
+                Do("", "", false, () => Talk.Instance.Pick(2)));
+            _talkMenu.Group.alpha = 0f;
+            foreach (var it in _talkMenu.Items) Legible(it.Label);
+            // Each answer lies on a stroke of black ink: behind them may be a lit window.
+            _talkInk = new Image[_talkMenu.Items.Count * 2];
+            for (int i = 0; i < _talkInk.Length; i++)
+            {
+                _talkInk[i] = MakeImage((RectTransform)_talkMenu.Group.transform, "Ink" + i, Spr(Slash), new Color(0f, 0f, 0f, 0.88f));
+                _talkInk[i].transform.SetAsFirstSibling();
+                _talkInk[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, i % 2 == 0 ? -0.8f : 0.6f);
+                // The second stroke goes back the other way, so neither end is thin.
+                if (i % 2 == 1) _talkInk[i].rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+            }
+            _talkHint = MakeHint(play, "TalkHint", new Vector2(0.5f, 0f), new Vector2(0f, 96f), true);
+            SetHint(_talkHint, "E", "继续");
+
             // The slip of notepaper in the breast pocket.
-            _slip = MakeSlip(play, "Slip", 600f, true);
-            Anchor(_slip.Root, Vector2.zero, Vector2.zero, Center, new Vector2(372f, -460f), _slip.Root.sizeDelta);
+            _slip = MakeSlip(play, "Slip", 664f, true);
+            Anchor(_slip.Root, Vector2.zero, Vector2.zero, Center, new Vector2(SlipX, -500f), _slip.Root.sizeDelta);
         }
 
         // Bottom-right corner of the title: the register, and the key lying on its edge.
@@ -298,13 +327,27 @@ namespace CheckoutDay6
             _keyOnSheet.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -24f);
 
             _titleMenu = MakeMenu(f, "Menu", new Vector2(1f, 0f), new Vector2(-478f, 210f), 84f, 62,
-                Do("开始夜班", "ENTER", false, () => GameManager.Instance.BeginNight()),
-                Do("离开", "Q", true, () => GameManager.Instance.QuitGame()));
+                TitleEntries());
 
             var when = Print(f, "When", Typewriter, 19, 0.24f, Fade(Bone, 0.5f), TextAnchor.LowerRight, new Vector2(1f, 0f), new Vector2(-62f, 40f));
             when.text = "23:40  //  NO.008";
             var house = Print(f, "House", SerifLight, 15, 1.1f, Fade(Bone, 0.32f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(64f, 44f));
             house.text = "静养楼　一九八四";
+        }
+
+        /// <summary>With a night already begun, going back to it comes first.</summary>
+        private static MenuEntry[] TitleEntries()
+        {
+            var start = Do("开始夜班", "ENTER", false, () => GameManager.Instance.BeginNight());
+            var leave = Do("离开", "Q", true, () => GameManager.Instance.QuitGame());
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.CanContinue) return new[] { start, leave };
+            return new[]
+            {
+                Do("回到静养楼", "ENTER", false, () => GameManager.Instance.ContinueStory()),
+                Do("从头开始", "", true, () => GameManager.Instance.BeginNight()),
+                leave
+            };
         }
 
         private void BuildChapter()
@@ -389,18 +432,16 @@ namespace CheckoutDay6
             _endGroup = Group(_root, "End");
             var t = (RectTransform)_endGroup.transform;
             var when = Print(t, "When", SerifLight, 22, 0.8f, Fade(Bone, 0.56f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(158f, 500f));
-            when.text = "第六日　18:00　封楼";
+            _endWhen = when;
             var slash = MakeImage(t, "Slash", Spr(Slash), Color.white);
             Anchor(slash.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f), new Vector2(126f, 346f), new Vector2(640f, 76f));
             _endHead = Print(t, "Head", Brush, 150, 0.03f, Bone, TextAnchor.LowerLeft, Vector2.zero, new Vector2(146f, 336f), _inkBreath);
-            _endHead.text = "第四夜结束";
             var why = Print(t, "Why", SerifRegular, 30, 0.18f, Fade(Bone, 0.82f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(158f, 262f));
-            why.text = "撤离名单上没有你。";
+            _endWhy = why;
 
-            var again = MakeHint(t, "Again", Vector2.zero, new Vector2(158f, 124f), false);
-            SetHint(again, "R", "重新开始");
+            _endNext = MakeHint(t, "Next", Vector2.zero, new Vector2(158f, 124f), false);
             var quit = MakeHint(t, "Quit", Vector2.zero, new Vector2(430f, 124f), false);
-            SetHint(quit, "ESC", "离开");
+            SetHint(quit, "ESC", "回到标题");
 
             // The handover slip the night shift leaves on the desk: the night, in the player's hand.
             var go = new GameObject("Handover", typeof(RectTransform));
@@ -414,14 +455,14 @@ namespace CheckoutDay6
             var paper = MakeImage(sheet, "Paper", Spr(Paper), new Color(0.8f, 0.76f, 0.7f, 1f));
             Stretch(paper.rectTransform);
             var head = OnPaper(sheet, "Head", SerifRegular, 19, Printed, 76f, 114f, k, 0.4f);
-            head.text = "静养楼　夜班交接";
+            _endSheetHead = head;
             _endLines = new Text[5];
             for (int i = 0; i < _endLines.Length; i++)
                 _endLines[i] = OnPaper(sheet, "Line" + i, Hand, 40, Pen, 84f, Rule(1 + i * 2) - 5f, k, 0.02f);
             var next = OnPaper(sheet, "Next", Hand, 40, Pen, 84f, Rule(13) - 5f, k, 0.02f);
-            next.text = "接班的人：";
+            _endLast = next;
             var nobody = OnPaper(sheet, "Nobody", Hand, 40, Pen, 420f, Rule(15) - 5f, k, 0.02f);
-            nobody.text = "——没有人来。";
+            _endLast2 = nobody;
             var seal = MakeImage(sheet, "Seal", Spr(Seal), new Color(1f, 1f, 1f, 0.88f));
             Anchor(seal.rectTransform, TopLeft, TopLeft, Center, new Vector2(800f * k, -Rule(18.4f) * k), new Vector2(74f, 104f));
             seal.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -9f);
@@ -584,8 +625,12 @@ namespace CheckoutDay6
             public RectTransform Root;
             public CanvasGroup Group;
             public Text Objective;
-            public readonly Text[] Items = new Text[3];
-            public readonly Image[] Icons = new Image[3];
+            public int LineSize;
+            /// <summary>The day's work, one line to a rule, with a stroke through what is done.</summary>
+            public readonly Text[] Tasks = new Text[5];
+            public readonly Image[] Strokes = new Image[5];
+            public readonly Text[] Items = new Text[6];
+            public readonly Image[] Icons = new Image[6];
             public float K;
             public string Shown;
         }
@@ -609,37 +654,41 @@ namespace CheckoutDay6
             var paper = MakeImage(s.Root, "Paper", Spr(Paper), new Color(0.84f, 0.8f, 0.74f, 1f));
             Stretch(paper.rectTransform);
             float k = s.K;
-            int body = Mathf.RoundToInt(width * 0.07f), small = Mathf.RoundToInt(width * 0.047f), label = Mathf.RoundToInt(width * 0.028f);
+            int small = Mathf.RoundToInt(width * 0.047f), label = Mathf.RoundToInt(width * 0.028f);
 
             var head = OnPaper(s.Root, "Head", SerifRegular, Mathf.RoundToInt(width * 0.032f), Printed, 76f, 114f, k, 0.4f);
             head.text = "静养楼　员工便笺";
 
             var l0 = OnPaper(s.Root, "L0", SerifRegular, label, Printed, 80f, Rule(0) - 8f, k, 0.7f);
             l0.text = "眼下";
-            // Two rules to a line: a hand this size does not fit between one pair.
-            s.Objective = OnPaper(s.Root, "Objective", Hand, body, Pen, 84f, Rule(2) - 5f, k, 0.02f);
-            s.Objective.horizontalOverflow = HorizontalWrapMode.Wrap;
-            s.Objective.rectTransform.sizeDelta = new Vector2((PaperW - 170f) * k, 8f);
-            float line = Hand != null && Hand.fontSize > 0 ? Hand.lineHeight * body / (float)Hand.fontSize : body * 1.2f;
-            s.Objective.lineSpacing = RulePitch * 2f * k / Mathf.Max(1f, line);
+            // What it is all for on the first line; under it, set in a little, where and how.
+            s.LineSize = small;
+            s.Objective = OnPaper(s.Root, "Objective", Hand, small, Pen, 84f, Rule(1) - 5f, k, 0.02f);
 
-            var l1 = OnPaper(s.Root, "L1", SerifRegular, label, Printed, 80f, Rule(6) - 8f, k, 0.7f);
+            for (int i = 0; i < s.Tasks.Length; i++)
+            {
+                s.Tasks[i] = OnPaper(s.Root, "Task" + i, Hand, small, Pen, TaskX, Rule(2 + i) - 5f, k, 0.02f);
+                s.Strokes[i] = MakeImage(s.Root, "Stroke" + i, Spr(Slash), new Color(0.9f, 0.85f, 0.8f, 0.85f));
+                Anchor(s.Strokes[i].rectTransform, TopLeft, TopLeft, new Vector2(0f, 0.5f), new Vector2((TaskX - 10f) * k, -(Rule(2 + i) - 19f) * k), new Vector2(200f, 13f));
+            }
+
+            var l1 = OnPaper(s.Root, "L1", SerifRegular, label, Printed, 80f, Rule(7) - 4f, k, 0.7f);
             l1.text = "身上";
             for (int i = 0; i < s.Items.Length; i++)
             {
-                float y = Rule(8 + i * 2) - 5f;
+                float y = Rule(8 + i) - 5f;
                 s.Icons[i] = MakeImage(s.Root, "Icon" + i, null, new Color(0.9f, 0.86f, 0.8f, 1f));
                 s.Icons[i].preserveAspect = true;
-                Anchor(s.Icons[i].rectTransform, TopLeft, TopLeft, new Vector2(0f, 0f), new Vector2(84f * k, -(y + 6f) * k), new Vector2(width * 0.15f, width * 0.075f));
-                s.Items[i] = OnPaper(s.Root, "Item" + i, Hand, body, Pen, 84f, y, k, 0.02f);
+                Anchor(s.Icons[i].rectTransform, TopLeft, TopLeft, new Vector2(0f, 0f), new Vector2(84f * k, -(y + 4f) * k), new Vector2(86f * k, 48f * k));
+                s.Items[i] = OnPaper(s.Root, "Item" + i, Hand, small, Pen, ItemX, y, k, 0.02f);
             }
 
             if (withKeys)
             {
-                var l2 = OnPaper(s.Root, "L2", SerifRegular, label, Printed, 80f, Rule(14) - 8f, k, 0.7f);
+                var l2 = OnPaper(s.Root, "L2", SerifRegular, label, Printed, 80f, Rule(15) - 8f, k, 0.7f);
                 l2.text = "记着";
                 string[] left = { "WASD 走", "C 蹲下，走得轻", "F 手电", "TAB 看这张纸" };
-                string[] right = { "SHIFT 跑，会响", "E 伸手", "H 包扎", "ESC 停一停" };
+                string[] right = { "SHIFT 跑，会响", "E 拿、开、说话", "H 包扎", "ESC 暂停" };
                 for (int i = 0; i < left.Length; i++)
                 {
                     OnPaper(s.Root, "KeyL" + i, Hand, small, Pen, 84f, Rule(16 + i) - 4f, k, 0f).text = left[i];
@@ -649,29 +698,69 @@ namespace CheckoutDay6
             return s;
         }
 
+        private const float SlipX = 404f, TaskX = 128f, ItemX = 188f, SlipRight = 1010f;
+
+        /// <summary>One line on the slip. Whatever it says, it ends on the paper: a long one is written smaller.</summary>
+        private static void WriteLine(Slip s, Text t, string text, float xPx, float baselinePx)
+        {
+            t.text = text;
+            int size = s.LineSize;
+            t.fontSize = size;
+            float room = (SlipRight - xPx) * s.K;
+            while (size > 12 && Width(t) > room) t.fontSize = --size;
+            t.rectTransform.anchoredPosition = new Vector2(xPx * s.K, -(baselinePx * s.K - Ascent(t.font, size)));
+        }
+
+        /// <summary>For the self-test: what on the slip runs past the edge of the paper, or is squeezed too small to read.</summary>
+        public string SlipTrouble()
+        {
+            string bad = "";
+            foreach (var t in _slip.Root.GetComponentsInChildren<Text>())
+            {
+                if (string.IsNullOrEmpty(t.text)) continue;
+                float end = (t.rectTransform.anchoredPosition.x + Width(t)) / _slip.K;
+                if (end > SlipRight + 6f) bad += $"[{t.text}: ends at {end:F0} of {SlipRight:F0}] ";
+                if (t.font == Hand && t.fontSize < _slip.LineSize * 0.82f) bad += $"[{t.text}: size {t.fontSize}] ";
+            }
+            return bad;
+        }
+
         private void FillSlip(Slip s, GameManager gm)
         {
             string objective = gm.ObjectiveText ?? "";
-            string shown = objective + "|" + gm.HasServiceKey + gm.HasSealNotice + Player.Medkits;
+            var tasks = gm.Chapter.Tasks;
+            var st = gm.Story;
+            string shown = objective + "|" + gm.HasServiceKey + gm.HasSealNotice + Player.Medkits + st.HasKeyring + st.HasBadge07 + st.HasCrowbar + st.HasInhibitor + st.HasControlGroupFile;
+            if (tasks != null) foreach (var task in tasks) shown += task.Text + task.Done;
             if (s.Shown == shown) return;
             s.Shown = shown;
-            s.Objective.text = string.IsNullOrEmpty(objective) ? "回去睡觉。" : objective;
+            WriteLine(s, s.Objective, string.IsNullOrEmpty(objective) ? "回去睡觉。" : objective, 84f, Rule(1) - 5f);
+            for (int i = 0; i < s.Tasks.Length; i++)
+            {
+                bool there = tasks != null && i < tasks.Count;
+                WriteLine(s, s.Tasks[i], !there ? "" : tasks[i].IsTip ? tasks[i].Text : "- " + tasks[i].Text, TaskX, Rule(2 + i) - 5f);
+                s.Tasks[i].color = !there ? Pen : tasks[i].Done ? Fade(Pen, 0.5f) : tasks[i].IsTip ? Fade(Pen, 0.92f) : Pen;
+                s.Strokes[i].enabled = there && tasks[i].Done;
+                if (there) s.Strokes[i].rectTransform.sizeDelta = new Vector2(Width(s.Tasks[i]) + 26f, 13f);
+            }
             int n = 0;
             void Put(Texture2D icon, string text)
             {
                 if (n >= s.Items.Length) return;
                 s.Icons[n].sprite = Spr(icon);
                 s.Icons[n].enabled = icon != null;
-                s.Items[n].text = text;
                 // One column of words, whether or not the thing has a picture beside it.
-                float indent = s.Root.sizeDelta.x * 0.18f;
-                var p = s.Items[n].rectTransform.anchoredPosition;
-                s.Items[n].rectTransform.anchoredPosition = new Vector2(84f * s.K + indent, p.y);
+                WriteLine(s, s.Items[n], text, ItemX, Rule(8 + n) - 5f);
                 n++;
             }
-            if (gm.HasServiceKey) Put(KeyIcon, "档案室的钥匙");
-            if (Player.Medkits > 0) Put(Bandage, "绷带 " + Player.Medkits + " 卷");
-            if (gm.HasSealNotice) Put(null, "封楼通知，折着");
+            if (st.HasKeyring) Put(KeyIcon, "勤务钥匙　能开楼梯间");
+            else if (gm.HasServiceKey) Put(KeyIcon, "钥匙　开档案室的门");
+            if (Player.Medkits > 0) Put(Bandage, "绷带 " + Player.Medkits + " 卷　按 H 包扎");
+            if (st.HasCrowbar) Put(null, "撬棍　能撬开锁着的门");
+            if (st.HasInhibitor) Put(null, "抑制剂　能压住发作");
+            if (st.HasControlGroupFile) Put(null, "剂量单　我是 08 号");
+            if (st.HasBadge07) Put(null, "07 号的工牌");
+            if (gm.HasSealNotice) Put(null, "封楼通知　第六日 18:00");
             if (n == 0) Put(null, "什么也没有。");
             for (int i = n; i < s.Items.Length; i++)
             {
@@ -806,7 +895,10 @@ namespace CheckoutDay6
 
         private const float DialX = 250f, DialW = 420f;
 
-        private Menu MakeMenu(RectTransform parent, string name, Vector2 anchor, Vector2 first, float stepY, int size, params MenuEntry[] entries)
+        private Menu MakeMenu(RectTransform parent, string name, Vector2 anchor, Vector2 first, float stepY, int size, params MenuEntry[] entries) =>
+            MakeMenu(parent, name, anchor, first, stepY, size, Brush, entries);
+
+        private Menu MakeMenu(RectTransform parent, string name, Vector2 anchor, Vector2 first, float stepY, int size, Font type, params MenuEntry[] entries)
         {
             var menu = new Menu { Anchor = anchor, Size = size };
             menu.Group = Group(parent, name);
@@ -828,7 +920,7 @@ namespace CheckoutDay6
                     Wipe(item.Fill);
                     Anchor(item.Fill.rectTransform, anchor, anchor, left, item.Pos + new Vector2(DialX, -6f), new Vector2(DialW, 58f));
                 }
-                item.Label = Print(root, "Item" + i, Brush, size, 0.05f, Bone, TextAnchor.MiddleLeft, anchor, item.Pos);
+                item.Label = Print(root, "Item" + i, type, size, 0.05f, Bone, TextAnchor.MiddleLeft, anchor, item.Pos);
                 item.Label.text = e.Text;
                 item.Ghost = Ghost(item.Label, new Vector2(-3f, -2f), 0f);
                 item.Key = Print(root, "Key" + i, Typewriter, 16, 0.3f, Ash, TextAnchor.MiddleLeft, anchor, item.Pos);
@@ -861,7 +953,11 @@ namespace CheckoutDay6
         private void Select(Menu menu, int index)
         {
             if (menu == null || menu.Items.Count == 0) return;
+            int step = index >= menu.Selected ? 1 : -1;
             index = (index % menu.Items.Count + menu.Items.Count) % menu.Items.Count;
+            // Lines that say nothing this time are stepped over.
+            for (int i = 0; i < menu.Items.Count && menu.Items[index].Label.text.Length == 0; i++)
+                index = (index + step + menu.Items.Count) % menu.Items.Count;
             if (index == menu.Selected) return;
             menu.Selected = index;
             menu.SelectedAt = Time.unscaledTime;
@@ -893,7 +989,10 @@ namespace CheckoutDay6
                 if (step != 0) Select(menu, menu.Selected + step);
                 int over = -1;
                 float along = -1f;
-                if (GameInput.GetPointer(out var pointer))
+                // In a conversation the pointer is locked away in the middle of the screen and points
+                // at nothing: there the mouse works by its wheel and its button alone.
+                bool talking = menu == _talkMenu;
+                if (!talking && GameInput.GetPointer(out var pointer))
                 {
                     over = Hit(menu, pointer, out along);
                     if ((pointer - menu.Pointer).sqrMagnitude > 9f)
@@ -903,7 +1002,8 @@ namespace CheckoutDay6
                     }
                 }
                 var chosen = menu.Items[menu.Selected];
-                bool click = GameInput.GetLeftClickPressed() && over == menu.Selected;
+                bool click = GameInput.GetLeftClickPressed() && (talking || over == menu.Selected);
+                if (talking && GameInput.GetFlashlightPressed()) click = true;
                 if (chosen.Set != null)
                 {
                     float was = chosen.Get();
@@ -928,7 +1028,7 @@ namespace CheckoutDay6
                 var it = menu.Items[i];
                 bool on = i == menu.Selected;
                 it.Shown = Mathf.MoveTowards(it.Shown, on ? 1f : 0f, dt * 7f);
-                it.Label.color = Color.Lerp(Fade(Ash, 0.7f), Bone, it.Shown);
+                it.Label.color = Color.Lerp(Fade(Ash, menu == _talkMenu ? 0.95f : 0.7f), Bone, it.Shown);
                 float w = Width(it.Label);
                 it.Key.rectTransform.anchoredPosition = it.Pos + new Vector2(w + 26f, -menu.Size * 0.16f);
                 SetAlpha(it.Key, Mathf.Lerp(0.4f, 0.85f, it.Shown));
@@ -1013,10 +1113,10 @@ namespace CheckoutDay6
 
         // ------------------------------------------------------------------ per-frame
 
-        /// <summary>The night's clock as a film timecode. The shift starts at 23:40.</summary>
+        /// <summary>The phase's clock as a film timecode, from the hour it opens at.</summary>
         private static string Clock(float nightSeconds)
         {
-            int s = (23 * 3600 + 40 * 60 + Mathf.FloorToInt(Mathf.Max(0f, nightSeconds))) % 86400;
+            int s = (GameManager.Instance.Chapter.ClockStart + Mathf.FloorToInt(Mathf.Max(0f, nightSeconds))) % 86400;
             return $"{s / 3600:00}:{s / 60 % 60:00}:{s % 60:00}";
         }
 
@@ -1087,6 +1187,8 @@ namespace CheckoutDay6
                 blur = 1f;
             }
 
+            fade = Mathf.Max(fade, gm.Blackout);
+            if (gm.Blackout > 0f) _fadeNow = fade;
             _fadeNow = fade > _fadeNow && !title ? Mathf.MoveTowards(_fadeNow, fade, dt * 3.5f) : fade;
             _fogNow = Mathf.MoveTowards(_fogNow, fog, dt * (fog > _fogNow ? 3.5f : 6f));
             _fade.color = new Color(0f, 0f, 0f, _fadeNow);
@@ -1124,14 +1226,19 @@ namespace CheckoutDay6
 
             bool endPage = ended && gm.EndFade > 0.7f;
             _endGroup.alpha = Mathf.MoveTowards(_endGroup.alpha, endPage ? 1f : 0f, dt * 1.6f);
-            if (endPage)
+            if (endPage && !_endLaid)
             {
-                int sec = Mathf.RoundToInt(gm.NightElapsed);
-                _endLines[0].text = $"用时 {sec / 60} 分 {sec % 60:00} 秒";
-                _endLines[1].text = $"被看见 {gm.TimesSpotted} 次";
-                _endLines[2].text = $"中枪 {gm.TimesShot} 次";
-                _endLines[3].text = $"躲起来 {gm.TimesHid} 次";
-                _endLines[4].text = "通知在我口袋里。";
+                _endLaid = true;
+                var ch = gm.Chapter;
+                _endWhen.text = ch.EndWhen;
+                _endHead.text = ch.EndHead;
+                _endWhy.text = ch.EndLine;
+                _endSheetHead.text = ch.EndSheet;
+                var notes = ch.EndNotes;
+                for (int i = 0; i < _endLines.Length; i++) _endLines[i].text = i < notes.Length ? notes[i] : "";
+                _endLast.text = ch.EndLast[0];
+                _endLast2.text = ch.EndLast[1];
+                SetHint(_endNext, "E", ch.EndHint);
             }
 
             UpdateLens(dt, modal, blur);
@@ -1200,8 +1307,10 @@ namespace CheckoutDay6
                 SetHint(_prompt, key, label);
             }
             _prompt.Group.alpha = Mathf.MoveTowards(_prompt.Group.alpha, hasPrompt ? 1f : 0f, dt * (hasPrompt ? 10f : 6f));
-            bool handsBusy = Player.IsHiding || gm.IsReadingNote || Player.Scripted || Player.Frozen;
+            bool handsBusy = Talk.Active || Player.IsHiding || gm.IsReadingNote || Player.Scripted || Player.Frozen;
             SetAlpha(_dot, handsBusy ? 0f : (hasPrompt ? 0.9f : 0.32f));
+
+            UpdateTalk(dt, now, modal);
 
             // Subtitles. The house loudspeaker crackles; everything else is steady.
             if (gm.HasLine)
@@ -1214,6 +1323,8 @@ namespace CheckoutDay6
                 _speaker.text = speaker ? line.Speaker : "";
                 float w = Mathf.Min(Width(_subtitle), _subtitle.rectTransform.sizeDelta.x);
                 float lead = speaker ? (Width(_speaker) + 26f) * 0.5f : 0f;
+                // Out from under the slip while it is held up.
+                lead += Mathf.Max(0f, SlipX + 390f - (960f - w * 0.5f + lead - (speaker ? Width(_speaker) + 26f : 0f))) * Mathf.SmoothStep(0f, 1f, _tab);
                 _subtitle.rectTransform.anchoredPosition = new Vector2(lead, 196f);
                 _speaker.rectTransform.anchoredPosition = new Vector2(lead - w * 0.5f - 26f, 204f);
                 SetAlpha(_subtitle, a);
@@ -1225,7 +1336,7 @@ namespace CheckoutDay6
                 SetAlpha(_speaker, 0f);
             }
 
-            // Objective: for a few seconds when it changes; the rest of the time it is on the slip.
+            // Objective: always there. Where and how is on the slip.
             string objective = gm.ObjectiveText ?? "";
             if (objective != _objectiveShown)
             {
@@ -1233,7 +1344,7 @@ namespace CheckoutDay6
                 _objective.text = objective;
                 _objSeenAt = -100f;
             }
-            bool show = (DebugShowAll || now - gm.ObjectiveChangedAt < 7f) && objective.Length > 0 && now >= gm.ObjectiveChangedAt;
+            bool show = objective.Length > 0 && now >= gm.ObjectiveChangedAt;
             if (show && _objSeenAt < 0f) _objSeenAt = now;
             if (!show) _objSeenAt = -100f;
             _objectiveAlpha = Mathf.MoveTowards(_objectiveAlpha, show ? 1f : 0f, dt * 2.5f);
@@ -1244,6 +1355,7 @@ namespace CheckoutDay6
 
             // The corner: always there, always faint. What is carried shows as the thing itself.
             _clock.text = Clock(gm.NightElapsed);
+            _shift.text = gm.Chapter.ShiftName;
             float hurt = 1f - Mathf.Clamp01(Player.Health / Player.MaxHealth);
             bool kit = Player.Medkits > 0;
             // A bandage worth reaching for asks to be noticed.
@@ -1261,7 +1373,7 @@ namespace CheckoutDay6
             if (_tab > 0f) FillSlip(_slip, gm);
             float up = 1f - Mathf.Pow(1f - _tab, 3f);
             _slip.Group.alpha = Mathf.Clamp01(_tab * 3f);
-            _slip.Root.anchoredPosition = new Vector2(372f, Mathf.Lerp(-470f, 452f, up));
+            _slip.Root.anchoredPosition = new Vector2(SlipX, Mathf.Lerp(-510f, 466f, up));
             _slip.Root.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(11f, 3.2f, up));
             float firstMinute = gm.IntroProgress >= 1f ? Mathf.Clamp01((gm.IntroDuration + 11f - Time.timeSinceLevelLoad) * 0.5f) : 0f;
             _tabHint.Group.alpha = Mathf.MoveTowards(_tabHint.Group.alpha, firstMinute * (1f - _tab) * 0.8f, dt * 2f);
@@ -1270,7 +1382,7 @@ namespace CheckoutDay6
             float pulse = hurt > 0.4f ? 0.12f * Mathf.Sin(now * 4.5f) : 0f;
             // Once a page is up the red has said what it had to; the page is black and bone.
             float page = 1f - _fogNow;
-            SetAlpha(_damage, Mathf.Clamp01(hurt * 0.75f + pulse * hurt + Player.LastDamageFlash * 0.8f) * page);
+            SetAlpha(_damage, Mathf.Clamp01(hurt * hurt * 0.95f + pulse * hurt + Player.LastDamageFlash * 0.8f) * page);
             float sideFlash = Player.LastDamageFlash * Player.LastDamageFlash;
             SetAlpha(_damageLeft, sideFlash * Mathf.Clamp01(-Player.LastDamageSide) * 0.9f);
             SetAlpha(_damageRight, sideFlash * Mathf.Clamp01(Player.LastDamageSide) * 0.9f);
@@ -1296,10 +1408,54 @@ namespace CheckoutDay6
             _noteHint.Group.alpha = _noteHintAlpha * 0.92f;
         }
 
+        /// <summary>
+        /// A conversation: a word at the foot of the page to move it along, and when there is
+        /// something to answer, the answers, in the player's own writing.
+        /// </summary>
+        private void UpdateTalk(float dt, float now, bool modal)
+        {
+            var talk = Talk.Instance;
+            bool waiting = talk != null && Talk.Active && talk.Waiting && !modal && Time.time - talk.WaitingSince > 0.9f;
+            var options = talk != null ? talk.Options : null;
+            bool choosing = options != null && !modal;
+            if (waiting) SetHint(_talkHint, "E", "继续");
+            else if (choosing) SetHint(_talkHint, "E", "选定　　滚轮　换一句");
+            _talkHint.Group.alpha = Mathf.MoveTowards(_talkHint.Group.alpha, choosing ? 0.8f : waiting ? 0.55f : 0f, dt * 3f);
+            if (options != null && options != _talkShown)
+            {
+                _talkShown = options;
+                float widest = 0f;
+                for (int i = 0; i < _talkMenu.Items.Count; i++)
+                {
+                    _talkMenu.Items[i].Label.text = i < options.Length ? options[i] : "";
+                    widest = Mathf.Max(widest, Width(_talkMenu.Items[i].Label));
+                }
+                for (int i = 0; i < _talkMenu.Items.Count; i++)
+                {
+                    var it = _talkMenu.Items[i];
+                    // Beside the face, unless the answer is a long one: then as far left as it needs.
+                    it.Pos = new Vector2(Mathf.Min(150f, 860f - widest), it.Pos.y);
+                    it.Label.rectTransform.anchoredPosition = it.Pos;
+                    float wide = Width(it.Label);
+                    for (int k = i * 2; k < i * 2 + 2; k++)
+                    {
+                        _talkInk[k].enabled = i < options.Length;
+                        Anchor(_talkInk[k].rectTransform, _talkMenu.Anchor, _talkMenu.Anchor, Center, it.Pos + new Vector2(wide * 0.5f + (k % 2 == 0 ? 24f : -24f), -4f), new Vector2(wide + 260f, k % 2 == 0 ? 112f : 98f));
+                    }
+                }
+                _talkMenu.Selected = 0;
+                _talkMenu.SelectedAt = now;
+                _modalSince = now;
+            }
+            _talkMenu.Group.alpha = Mathf.MoveTowards(_talkMenu.Group.alpha, choosing ? 1f : 0f, dt * 6f);
+            if (choosing) RunMenu(_talkMenu, true, dt);
+            else if (options == null) _talkShown = null;
+        }
+
         /// <summary>How near the inspector is to someone holding still: 0 beyond six metres, 1 at arm's length.</summary>
         private float Closeness()
         {
-            return Mathf.Clamp01(1f - (InspectorAI.NearestDistance(Player.transform.position) - 0.8f) / 5.2f);
+            return Mathf.Clamp01(1f - (Threats.NearestDistance(Player.transform.position) - 0.8f) / 5.2f);
         }
 
         private const float DeathWhenY = 402f;
@@ -1327,10 +1483,10 @@ namespace CheckoutDay6
         /// </summary>
         private void UpdateLens(float dt, bool modal, float blur)
         {
-            float target = InspectorAI.AnyoneAlerted ? 1f : InspectorAI.MaxDetection;
+            float target = Threats.AnyoneAlerted ? 1f : Threats.MaxDetection;
             if (Player.IsHiding) target = Player.IsConcealed ? Closeness() * 0.55f : 0f;
             if (DebugDanger >= 0f) target = DebugDanger;
-            if (modal) target = 0f;
+            if (modal || Talk.Active) target = 0f;
             _danger = Mathf.MoveTowards(_danger, target, dt * (target > _danger ? 2.2f : 0.7f));
 
             _beat += Time.deltaTime * Mathf.Lerp(64f, 126f, _danger) / 60f;

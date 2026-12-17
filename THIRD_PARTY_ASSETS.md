@@ -24,7 +24,9 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 | 005 房 · 周先生 | `Male_Adult_03` |
 | 008 房 · 前任员工 | `Construction_Male_02` |
 | 疗程医生（备用） | `Medical_Male_03` |
-| 其他住客（三位，角色未定，2026-12-14 补充） | `Female_Adult_09`、`Male_Adult_13`、`Male_Adult_14` |
+| 餐厅里的三位住客（2026-12-14 补充）；`Male_Adult_13` 在第五夜是感染者 | `Female_Adult_09`、`Male_Adult_13`、`Male_Adult_14` |
+
+感染者的脸（`Assets/Art/Characters/lin_infected_head.png`、`guest_b_infected_head.png`）是用 `Tools/CharacterArt/make_infected_heads.py` 在该库的面部贴图上改出来的：血色褪去、眼周和血管发暗，模型未改。仍按 MIT 授权使用。
 
 动画共 88 个，取自该库的 `Assets/Animations/`，按原目录分为 `static`（原地）、`xy`、`xyz` 三类，文件名去掉了 `.max` 中缀。
 
@@ -127,7 +129,9 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 
 `LittleRobotSoundFactory_HorrorLibrary/`（18 个文件）取自 **Horror Sound Effects Library**，作者 **Little Robot Sound Factory**（www.littlerobotsoundfactory.com），授权 CC-BY 3.0，页面 <https://opengameart.org/content/horror-sound-effects-library>。用到的是惊恐呼吸、怪物与丧尸低吼、刺击与骨裂声、滴血循环、"Monster's Belly" 环境音。
 
-**课程报告、演示视频的致谢里要写上这一条。**
+另有一条：`Assets/Art/Audio/Story/weeping.ogg`（bulbastre，CC BY 3.0，见下）。
+
+**课程报告、演示视频的致谢里要写上这两条。**
 
 ### 无需署名（CC0）
 
@@ -141,6 +145,14 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 | `gun/` | 手枪枪声、上膛 | `/content/gunshot-sounds`（Tabasco）、`/content/gun-reload-sounds` |
 | `body/` | 心跳 | `/content/heartbeat-sounds` |
 | `creature/` | 短促低吼 | `/content/monster-sound-pack-volume-1` |
+
+### 第五日、第五夜的音效（`Assets/Art/Audio/Story/`）
+
+35 个短文件（约 11 MB，直接提交），由 `Tools/StoryAudio/make_story_audio.py` 从下面"备用素材"一节的录音里裁剪、滤波得到，每条取自哪个文件写在脚本里。来源：
+
+- BigSoundBank（CC0）：敲门、衣料、餐盘、灯泡、赤脚脚步、倒地、倒水（改成电水壶烧开）、窗外风声、电流声、餐具
+- OpenGameArt（CC0）：电闸（CleytonKauffman）、机器停转（Cough-E）、杯子（TinyWorlds）、金属与木头撞击（rubberduck）、梯子（BMacZero）、感染者的低吼与叫声（artisticdude，Zombies Sound Pack）
+- Wikimedia Commons：留声机 *Homesick*（Ted Lewis and his Band，公有领域）；**抽泣声 `weeping.ogg`：Woman crying，作者 bulbastre，CC BY 3.0，<https://commons.wikimedia.org/wiki/File:Woman_crying.ogg>，必须署名**
 
 ### 做过的处理
 

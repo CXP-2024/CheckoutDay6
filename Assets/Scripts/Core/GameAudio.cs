@@ -45,6 +45,32 @@ namespace CheckoutDay6
         public AudioClip[] DoorPound;
         public AudioClip[] Growls;
 
+        [Header("Guests, by night")]
+        public AudioClip[] InfectedIdle;
+        public AudioClip[] InfectedHunt;
+        public AudioClip[] Screams;
+        public AudioClip[] BareSteps;
+        public AudioClip Weeping;
+        public AudioClip BodyFall;
+
+        [Header("Work")]
+        public AudioClip KnockWood;
+        public AudioClip[] TraySounds;
+        public AudioClip CupDown;
+        public AudioClip Bulb;
+        public AudioClip Cloth;
+        public AudioClip[] MetalHits;
+        public AudioClip[] WoodCracks;
+        public AudioClip Ladder;
+
+        [Header("Circuit two")]
+        public AudioClip PowerOff;
+        public AudioClip BreakerClack;
+        public AudioClip Kettle;
+
+        [Header("Day")]
+        public AudioClip DayAmbience;
+
         [Header("House")]
         public AudioClip[] FloorCreaks;
         /// <summary>Something hard hitting wood or plaster: a bullet in the wall, a lid dropping, a body.</summary>
@@ -116,18 +142,15 @@ namespace CheckoutDay6
 
         // ------------------------------------------------------------------ continuous layers
 
-        public void SetNightAmbience(bool on)
+        public void SetAmbience(bool night)
         {
-            if (_ambience == null || Ambience == null) return;
-            if (on && !_ambience.isPlaying)
+            var bed = night || DayAmbience == null ? Ambience : DayAmbience;
+            if (_ambience == null || bed == null) return;
+            if (_ambience.clip != bed || !_ambience.isPlaying)
             {
-                _ambience.clip = Ambience;
+                _ambience.clip = bed;
                 _ambience.volume = _bed = 0f;
                 _ambience.Play();
-            }
-            else if (!on)
-            {
-                _ambience.Stop();
             }
         }
 
@@ -310,6 +333,71 @@ namespace CheckoutDay6
             PlayAt(closing ? DoorCreakClose : DoorCreakOpen, pos, volume, 0.08f, 10f, 1.3f);
         }
 
+        // ------------------------------------------------------------------ guests, work, the power
+
+        private AudioClip Any(AudioClip[] set) => set == null || set.Length == 0 ? null : set[Random.Range(0, set.Length)];
+
+        public void PlayInfected(Vector3 pos, bool hunting) =>
+            PlayAt(Any(hunting ? InfectedHunt : InfectedIdle), pos, hunting ? 0.95f : 0.6f, 0.08f, hunting ? 22f : 13f);
+        public void PlayScream(Vector3 pos) => PlayAt(Any(Screams), pos, 1f, 0.05f, 34f);
+        public void PlayBareStep(Vector3 pos, bool running) => PlayAt(Any(BareSteps), pos, running ? 0.7f : 0.38f, 0.1f, running ? 18f : 10f);
+        public void PlayFall(Vector3 pos) => PlayAt(BodyFall, pos, 0.9f, 0.05f, 20f);
+        public void PlayHurtAt(Vector3 pos) => PlayAt(Any(Hurt), pos, 0.8f, 0.05f, 18f);
+
+        /// <summary>Somebody crying on the floor, for as long as they stay there.</summary>
+        public void PlayWeeping(Transform who, float seconds)
+        {
+            if (Weeping == null || who == null) return;
+            var go = new GameObject("Weeping");
+            go.transform.SetParent(who, false);
+            go.transform.localPosition = Vector3.up * 0.7f;
+            var s = go.AddComponent<AudioSource>();
+            s.clip = Weeping;
+            s.loop = true;
+            s.spatialBlend = 1f;
+            s.dopplerLevel = 0f;
+            s.rolloffMode = AudioRolloffMode.Linear;
+            s.minDistance = 1f;
+            s.maxDistance = 14f;
+            s.volume = 0.7f;
+            s.PlayDelayed(0.8f);
+            Destroy(go, Mathf.Max(1f, seconds));
+        }
+
+        public void PlayKnock(Vector3 pos, float volume) => PlayAt(KnockWood, pos, volume, 0.05f, 14f);
+        public void PlayTray(Vector3 pos) => PlayAt(Any(TraySounds), pos, 0.6f, 0.05f, 10f);
+        public void PlayCup(Vector3 pos) => PlayAt(CupDown, pos, 0.7f, 0.03f, 10f);
+        public void PlayBulb(Vector3 pos) => PlayAt(Bulb, pos, 0.8f, 0.06f, 10f);
+        public void PlayTwist(Vector3 pos) => PlayAt(Bulb, pos, 0.25f, 0.12f, 8f, 1.5f);
+        public void PlayCloth(Vector3 pos) => PlayAt(Cloth, pos, 0.5f, 0.1f, 8f);
+        public void PlayWipe(Vector3 pos) => PlayAt(Cloth, pos, 0.4f, 0.16f, 8f, 1.25f);
+        public void PlaySlide(Vector3 pos) => PlayAt(PageTurn, pos, 0.5f, 0.02f, 9f, 0.7f);
+        public void PlayMetal(Vector3 pos) => PlayAt(Any(MetalHits), pos, 0.75f, 0.06f, 18f);
+        public void PlayLadder() => Ui(Ladder, 0.7f);
+
+        /// <summary>0 = the bar goes in, 1 = it strains, 2 = it gives.</summary>
+        public void PlayPry(Vector3 pos, int step)
+        {
+            if (step == 0) PlayAt(Any(MetalHits), pos, 0.5f, 0.06f, 14f);
+            else if (step == 1) PlayAt(Any(FloorCreaks), pos, 0.8f, 0.1f, 14f, 1.3f);
+            else { PlayAt(Any(WoodCracks), pos, 1f, 0.05f, 30f, 0.85f); PlayAt(Any(MetalHits), pos, 0.9f, 0.05f, 26f, 0.8f); }
+        }
+
+        /// <summary>The whole floor going quiet, and the breaker that did it.</summary>
+        public void PlayPowerDown(Vector3 box)
+        {
+            PlayAt(BreakerClack, box, 1f, 0.02f, 24f);
+            Ui(PowerOff, 0.75f);
+        }
+
+        public void PlayPowerUp(Vector3 box)
+        {
+            PlayAt(BreakerClack, box, 1f, 0.02f, 24f);
+            Ui(SwitchOn, 0.5f, 0.6f);
+        }
+
+        public void PlayKettle(Vector3 pos) => PlayAt(Kettle, pos, 0.9f, 0f, 14f);
+
         // ------------------------------------------------------------------ interface
 
         private static void Menu(AudioClip clip, float volume, float pitch = 1f)
@@ -375,7 +463,7 @@ namespace CheckoutDay6
         public void PlayFlashlight(bool on) => Ui(on ? SwitchOn : SwitchOff, 0.5f);
         public void PlayPaper() => Ui(PageTurn, 0.8f);
         public void PlayHeal() => Ui(PickupItem, 0.7f, 0.9f);
-        public void PlayPickup(ItemId item) => Ui(item == ItemId.ServiceKey ? PickupKeys : PickupItem, 0.8f);
+        public void PlayPickup(ItemId item) => Ui(item == ItemId.ServiceKey || item == ItemId.Keyring ? PickupKeys : PickupItem, 0.8f);
 
         public void PlayHurt()
         {

@@ -11,7 +11,7 @@ namespace CheckoutDay6
         public string GetPromptText(FirstPersonController player)
         {
             var gm = GameManager.Instance;
-            return gm != null && gm.Stage == NightStage.ReturnToDorm ? "[E] 躺下，等天亮" : "[E] 床";
+            return gm != null ? gm.Chapter.BedPrompt : "[E] 床";
         }
 
         public string GetSecondaryPromptText(FirstPersonController player) => "";

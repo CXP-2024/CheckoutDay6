@@ -26,6 +26,10 @@ namespace CheckoutDay6
         /// <summary>The paper is up and readable; E puts it down.</summary>
         public bool NoteReady { get; private set; }
         public NoteInteractable CurrentNote => _note;
+        /// <summary>A tray is in the hands; it stays there between actions.</summary>
+        public bool Carrying => _tray != null;
+        /// <summary>The crowbar as the player holds it. Only seen while it is being used.</summary>
+        public Transform Crowbar;
 
         private FirstPersonController _p;
         private ViewArms _arms;
@@ -34,6 +38,8 @@ namespace CheckoutDay6
         private Action _finishNow;
 
         private NoteInteractable _note;
+        private Transform _tray;
+        private Quaternion _trayTurn = Quaternion.identity;
         private Transform _home;
         private Vector3 _noteScale;
         private float _lean, _readLevel, _glow;
@@ -143,6 +149,8 @@ namespace CheckoutDay6
             if (_gesture != null) { StopCoroutine(_gesture); _gesture = null; }
             if (_seq != null) { StopCoroutine(_seq); _seq = null; }
             Busy = false;
+            _knocking = false;
+            _trayUp = 1f;
             var finish = _finishNow;
             _finishNow = null;
             finish?.Invoke();
@@ -155,7 +163,7 @@ namespace CheckoutDay6
                 _p.ScriptCamOffset = Vector3.zero;
                 _p.ScriptCamEuler = Vector3.zero;
             }
-            if (_arms != null) { _arms.Release(H, 0.2f); _arms.Release(O, 0.2f); }
+            if (_arms != null) { if (!Carrying) _arms.Release(H, 0.2f); _arms.Release(O, 0.2f); }
             if (GameAudio.Instance != null) GameAudio.Instance.Muffle = 0f;
         }
 
@@ -516,7 +524,7 @@ namespace CheckoutDay6
         /// </summary>
         public void TouchDoor(DoorInteractable door, float seconds)
         {
-            if (_arms == null || Busy || _note != null || _p.IsHiding || _p.Scripted) return;
+            if (_arms == null || Busy || _note != null || _p.IsHiding || _p.Scripted || Carrying) return;
             if (_gesture != null) StopCoroutine(_gesture);
             _gesture = StartCoroutine(DoorGesture(door, seconds));
         }
@@ -536,6 +544,408 @@ namespace CheckoutDay6
             yield return new WaitForSeconds(Mathf.Max(seconds, reach + 0.12f));
             _arms.Release(H, 0.38f);
             _gesture = null;
+        }
+
+        // ------------------------------------------------------------------ work
+
+        private static readonly Vector2 TraySize = new Vector2(0.46f, 0.32f);
+        /// <summary>Where a tray rides while the player walks with it: low and level, from the eyes.</summary>
+        private static readonly Vector3 TrayCam = new Vector3(0f, -0.34f, 0.45f);
+
+        /// <summary>The free hand when the right one is full.</summary>
+        private bool Free => Carrying ? O : H;
+
+        private IEnumerator Straighten(float seconds)
+        {
+            float lean = _lean;
+            yield return Over(seconds, k => SetLean(lean * (1f - Smooth(k))));
+            _p.Frozen = false;
+        }
+
+        /// <summary>Pick up a loaded tray with a hand at either end, and walk off with it.</summary>
+        public void TakeTray(Transform tray)
+        {
+            if (tray == null || Carrying || _arms == null) return;
+            Abort();
+            _seq = StartCoroutine(Wrap(LiftTray(tray)));
+        }
+
+        private IEnumerator LiftTray(Transform tray)
+        {
+            // Which way round it is, seen from here: the hands go to the ends that are left and right.
+            float turn = Mathf.Round(Mathf.DeltaAngle(tray.eulerAngles.y, transform.eulerAngles.y) / 180f) * 180f;
+            Quaternion lies = tray.rotation * Quaternion.Euler(0f, turn, 0f);
+            yield return Approach(tray.position, HandTool.Paper, 0.35f);
+            _trayTurn = Quaternion.Euler(0f, -turn, 0f);
+            foreach (bool left in BothHands)
+            {
+                Vector3 grab = tray.position + lies * TrayGrip(left);
+                Quaternion under = lies * OnTray(left);
+                _arms.ReachWorld(left, tray, grab + under * Vector3.back * 0.06f, under, HandTool.Paper, HandPose.Reach, 0.32f, 0.04f);
+            }
+            yield return new WaitForSeconds(0.32f);
+            foreach (bool left in BothHands)
+                _arms.ReachWorld(left, tray, tray.position + lies * TrayGrip(left), lies * OnTray(left), HandTool.Paper, HandPose.Paper, 0.14f, 0f, TrayPole(left));
+            yield return new WaitForSeconds(0.16f);
+            GameAudio.Instance?.PlayTray(tray.position);
+            _trayRestPos = tray.position;
+            _trayRestRot = tray.rotation;
+            _trayUp = 0f;
+            _trayYaw = transform.eulerAngles.y;
+            _trayPull = -1f;
+            _trayHeld[0] = _trayHeld[1] = true;
+            _tray = tray;
+            float pitch = _p.Pitch;
+            float lean = _lean;
+            yield return Over(0.7f, k =>
+            {
+                float e = Smooth(k);
+                _trayUp = e;
+                SetLean(lean * (1f - e));
+                _p.Pitch = Mathf.Lerp(pitch, Mathf.Clamp(pitch, -5f, 10f), e);
+            });
+            _p.Frozen = false;
+        }
+
+        // The tray is moved by itself, level, and the hands keep hold of its ends. Never the other
+        // way about: a hand that cannot quite get somewhere must not decide where the tray is.
+        private static readonly bool[] BothHands = { H, O };
+        private Vector3 _trayRestPos;
+        private Quaternion _trayRestRot;
+        /// <summary>0 = lying where it was taken from or is to be put, 1 = carried.</summary>
+        private float _trayUp;
+        private float _trayYaw, _trayPull, _traySpan;
+        private readonly bool[] _trayHeld = new bool[2];
+
+        private static Vector3 TrayGrip(bool left) => new Vector3((left ? -1f : 1f) * (TraySize.x * 0.5f - 0.03f), 0f, -0.05f);
+        private static Quaternion OnTray(bool left) => left == H ? HandOnPaper : HandFrames.HandOnPaper;
+        private static Vector3 TrayPole(bool left) => new Vector3(left ? -0.5f : 0.5f, -0.8f, -0.35f);
+
+        private void CarriedPose(out Vector3 pos, out Quaternion rot)
+        {
+            // Arms trail a quick turn by a little, and the tray stays level whatever the eyes do.
+            float yaw = transform.eulerAngles.y;
+            _trayYaw = Mathf.LerpAngle(_trayYaw, yaw, 1f - Mathf.Exp(-Time.deltaTime * 16f));
+            _trayYaw = yaw + Mathf.Clamp(Mathf.DeltaAngle(yaw, _trayYaw), -9f, 9f);
+            Quaternion level = Quaternion.Euler(0f, _trayYaw, 0f);
+            Vector3 offset = Quaternion.Euler(Mathf.Max(0f, _p.Pitch) * 0.45f, 0f, 0f) * TrayCam;
+            Vector3 eye = _cam.position;
+
+            // Up against a door or a wall the elbows bend and it comes in to the chest.
+            Vector3 from = transform.position;
+            from.y = eye.y + offset.y;
+            // Counted from the hips, not the eyes: leaning in to knock brings the tray along.
+            float ahead = Vector3.Dot(eye - transform.position, level * Vector3.forward) + offset.z;
+            float reach = ahead + TraySize.y * 0.5f + 0.05f;
+            float room = Physics.BoxCast(from, new Vector3(TraySize.x * 0.48f, 0.05f, 0.01f), level * Vector3.forward, out var hit, level, reach, 1, QueryTriggerInteraction.Ignore)
+                ? hit.distance : reach;
+            float pull = Mathf.Clamp(reach - room, 0f, Mathf.Max(0f, ahead - 0.16f));
+            // In as fast as anyone walks into a door, out again at leisure. The camera answers a
+            // lean one frame late, so after a hitch the short frame has the long one's move in it.
+            float span = Mathf.Max(Time.deltaTime, _traySpan);
+            _traySpan = Time.deltaTime;
+            _trayPull = _trayPull < 0f ? pull : Mathf.MoveTowards(_trayPull, pull, pull > _trayPull ? span * 9f : Time.deltaTime * 0.9f);
+            offset.z -= _trayPull;
+            offset.y -= _trayPull * 0.25f;
+            pos = eye + level * offset;
+            rot = level * _trayTurn;
+        }
+
+        private void LateUpdate()
+        {
+            if (_tray == null || _arms == null) return;
+            CarriedPose(out Vector3 pos, out Quaternion rot);
+            if (_trayUp < 1f)
+            {
+                pos = Vector3.Lerp(_trayRestPos, pos, _trayUp) + Vector3.up * (0.05f * Mathf.Sin(_trayUp * Mathf.PI));
+                rot = Quaternion.Slerp(_trayRestRot, rot, _trayUp);
+            }
+            _tray.SetPositionAndRotation(pos, rot);
+
+            foreach (bool left in BothHands)
+            {
+                int i = left ? 1 : 0;
+                // The left hand has the torch to hold when that is on, and doors to knock at.
+                bool can = left == H || (!_p.IsFlashlightOn && !_knocking && !_p.IsDead);
+                if (can && (!_trayHeld[i] || !_arms.On(left, _tray)))
+                {
+                    Quaternion lies = rot * Quaternion.Inverse(_trayTurn);
+                    _arms.ReachWorld(left, _tray, pos + lies * TrayGrip(left), lies * OnTray(left), HandTool.Paper, HandPose.Paper, 0.3f, 0.02f, TrayPole(left));
+                    _trayHeld[i] = true;
+                }
+                else if (!can && _trayHeld[i])
+                {
+                    if (_arms.On(left, _tray)) _arms.Release(left, 0.25f);
+                    _trayHeld[i] = false;
+                }
+            }
+        }
+
+        private bool _knocking;
+
+        /// <summary>
+        /// Set the tray down with its middle at a point: on a table by stooping to it, on the
+        /// floor by going down on a knee. Run from inside a conversation.
+        /// </summary>
+        public IEnumerator PutTray(Vector3 where, float yaw)
+        {
+            var tray = _tray;
+            if (tray == null) yield break;
+            Busy = true;
+            _p.Frozen = true;
+
+            // Where the feet will be: let the controller walk there, see how far it got, and
+            // then make the same move smoothly.
+            Vector3 from = transform.position, flat = Vector3.ProjectOnPlane(where - from, Vector3.up);
+            float step = Mathf.Clamp(flat.magnitude - 0.56f, -0.3f, 1.4f);
+            Vector3 to = from;
+            if (_p.Controller.enabled && flat.sqrMagnitude > 0.01f)
+            {
+                _p.Controller.Move(flat.normalized * step);
+                to = transform.position;
+                to.y = from.y;
+            }
+            _p.BeginScripted();
+            _p.SetRoot(from, transform.eulerAngles.y);
+
+            float yaw0 = transform.eulerAngles.y, pitch0 = _p.Pitch, cam0 = _p.CamHeight, lean0 = _lean;
+            float low = Mathf.Clamp(where.y - from.y + 0.8f, 0.86f, cam0);
+            float down = Mathf.Lerp(0.45f, 0.75f, Mathf.InverseLerp(1.5f, 0.86f, low));
+            if (low < 1.1f) GameAudio.Instance?.PlayCloth(from);
+            yield return Over(down, k =>
+            {
+                float e = Smooth(k);
+                transform.position = Vector3.Lerp(from, to, e);
+                _p.CamHeight = Mathf.Lerp(cam0, low, e);
+                SetLean(Mathf.Lerp(lean0, 0.55f, e));
+                AimAt(where, yaw0, pitch0, e);
+            });
+
+            // Square to the table, on whichever side the player has come up to it.
+            Quaternion square = Quaternion.Euler(0f, yaw + Mathf.Round(Mathf.DeltaAngle(yaw, transform.eulerAngles.y) / 90f) * 90f + 3f, 0f);
+            _trayRestPos = where;
+            _trayRestRot = square * _trayTurn;
+            yield return Over(0.6f, k =>
+            {
+                _trayUp = 1f - Smooth(k);
+                AimAt(where, transform.eulerAngles.y, _p.Pitch, 0.2f);
+            });
+            _trayUp = 0f;
+            yield return null;
+            GameAudio.Instance?.PlayTray(where);
+            tray.SetPositionAndRotation(_trayRestPos, _trayRestRot);
+            _tray = null;
+            foreach (bool left in BothHands) _arms.SetPose(left, HandPose.Open);
+            yield return new WaitForSeconds(0.12f);
+            foreach (bool left in BothHands) { _arms.Release(left, 0.45f); _trayHeld[left ? 1 : 0] = false; }
+
+            float lean1 = _lean, pitch1 = _p.Pitch;
+            yield return Over(low < 1.1f ? 0.7f : 0.45f, k =>
+            {
+                float e = Smooth(k);
+                _p.CamHeight = Mathf.Lerp(low, cam0, e);
+                SetLean(lean1 * (1f - e));
+                _p.Pitch = Mathf.Lerp(pitch1, Mathf.Min(pitch1, 25f), e);
+            });
+            _p.EndScripted(true);
+            _p.Frozen = false;
+            Busy = false;
+        }
+
+        /// <summary>Three raps of the knuckles. With a tray in the right hand, the left does it.</summary>
+        public IEnumerator Knock(DoorInteractable door)
+        {
+            Busy = true;
+            bool hand = Free;
+            _knocking = hand == O;
+            float side = Vector3.Dot(transform.position - door.transform.position, door.transform.forward) >= 0f ? 1f : -1f;
+            Vector3 into = -door.transform.forward * side;
+            Vector3 spot = door.transform.position - into * 0.035f + Vector3.up * 1.36f + transform.right * (hand ? -0.12f : 0.12f);
+            yield return Approach(spot, HandTool.Palm, 0.35f);
+            Quaternion fist = Frame(into + Vector3.up * 0.75f, Vector3.up * 0.6f - into * 0.8f);
+            _arms.ReachWorld(hand, door.transform, spot - into * 0.16f, fist, HandTool.Palm, HandPose.Knob, 0.3f, 0.03f);
+            yield return new WaitForSeconds(0.3f);
+            for (int i = 0; i < 3; i++)
+            {
+                _arms.ReachWorld(hand, door.transform, spot - into * 0.075f, fist, HandTool.Palm, HandPose.Knob, 0.08f);
+                yield return new WaitForSeconds(0.08f);
+                GameAudio.Instance?.PlayKnock(spot, 0.8f);
+                _arms.ReachWorld(hand, door.transform, spot - into * 0.15f, fist, HandTool.Palm, HandPose.Knob, 0.13f);
+                yield return new WaitForSeconds(0.17f);
+            }
+            _arms.Release(hand, 0.35f);
+            _knocking = false;
+            yield return Straighten(0.3f);
+            Busy = false;
+        }
+
+        /// <summary>
+        /// A hand goes to something, works at it for a while (turning it, if asked) and the
+        /// thing happens. If the player is torn away first, it does not.
+        /// </summary>
+        public void Handle(Transform grip, float seconds, bool turning, Action done)
+        {
+            if (_arms == null || Carrying) { done?.Invoke(); return; }
+            Play(Work(grip, seconds, turning, done), null);
+        }
+
+        private IEnumerator Work(Transform grip, float seconds, bool turning, Action done)
+        {
+            Vector3 point = grip.position;
+            yield return Approach(point, HandTool.Palm, 0.32f);
+            Vector3 toward = (point - _arms.Shoulder(H)).normalized;
+            Vector3 flat = Vector3.ProjectOnPlane(toward, Vector3.up).normalized;
+            Quaternion rot = toward.y > -0.25f ? HandFrames.OnKnob(toward, transform.right) : HandFrames.OverTable(flat);
+            _home.SetPositionAndRotation(point, rot);
+            _arms.Reach(H, _home, Vector3.zero, Quaternion.identity, HandTool.Palm, HandPose.Knob, 0.36f, 0.03f);
+            _arms.Style(H, ReachStyle.Door);
+            yield return new WaitForSeconds(0.38f);
+            if (turning)
+            {
+                // Wrist round, let go, back, and again: nobody unscrews a thing in one turn.
+                int turns = Mathf.Max(2, Mathf.RoundToInt(seconds / 0.45f));
+                for (int i = 0; i < turns; i++)
+                {
+                    GameAudio.Instance?.PlayTwist(point);
+                    yield return Over(seconds / turns * 0.62f, k => _home.rotation = rot * Quaternion.AngleAxis(Mathf.Lerp(-16f, 26f, Smooth(k)), Vector3.forward));
+                    yield return Over(seconds / turns * 0.38f, k => _home.rotation = rot * Quaternion.AngleAxis(Mathf.Lerp(26f, -16f, Smooth(k)), Vector3.forward));
+                }
+            }
+            else yield return new WaitForSeconds(seconds);
+            done?.Invoke();
+            _arms.Release(H, 0.35f);
+            yield return Straighten(0.3f);
+        }
+
+        /// <summary>Down on one knee with a rag, until the stain has gone into it.</summary>
+        public IEnumerator Wipe(StoryProp stain)
+        {
+            Busy = true;
+            Vector3 c = stain.transform.position;
+            Vector3 away = Vector3.ProjectOnPlane(transform.position - c, Vector3.up);
+            away = away.sqrMagnitude < 0.01f ? -transform.forward : away.normalized;
+            Vector3 from = transform.position, to = new Vector3(c.x, from.y, c.z) + away * 0.62f;
+            float yaw0 = transform.eulerAngles.y, yaw1 = Mathf.Atan2(-away.x, -away.z) * Mathf.Rad2Deg;
+            float pitch0 = _p.Pitch, cam0 = _p.CamHeight;
+            if (_p.IsFlashlightOn) _p.SetFlashlight(false);
+            _p.BeginScripted();
+            GameAudio.Instance?.PlayCloth(c);
+            yield return Over(0.8f, k =>
+            {
+                float s = Smooth(k);
+                _p.SetRoot(Vector3.Lerp(from, to, s), Mathf.LerpAngle(yaw0, yaw1, s));
+                _p.CamHeight = Mathf.Lerp(cam0, 0.84f, s);
+                _p.Pitch = Mathf.Lerp(pitch0, 50f, s);
+            });
+
+            var rag = stain.Part;
+            Renderer[] ragLook = Array.Empty<Renderer>();
+            if (rag != null)
+            {
+                rag.gameObject.SetActive(true);
+                ragLook = rag.GetComponentsInChildren<Renderer>();
+                _arms.Hold(H, rag, _arms.ToolLocal(H, HandTool.Palm) + Vector3.down * 0.016f, Quaternion.identity, 0.02f, 0f);
+            }
+            Vector3 fwd = transform.forward, right = transform.right;
+            Quaternion palm = Frame(fwd + Vector3.down * 0.12f, Vector3.up + fwd * 0.12f);
+            _home.SetPositionAndRotation(c - fwd * 0.12f + Vector3.up * 0.035f, palm);
+            _arms.Reach(H, _home, Vector3.zero, Quaternion.identity, HandTool.Palm, HandPose.Open, 0.4f, 0.02f);
+            yield return new WaitForSeconds(0.4f);
+
+            var look = stain.Glow;
+            var mat = look != null ? look.material : null;
+            Color full = mat != null ? mat.GetColor(BaseColorId) : Color.white;
+            Color clean = ragLook.Length > 0 ? ragLook[0].material.GetColor(BaseColorId) : Color.white;
+            float lastStroke = -1f;
+            yield return Over(5.2f, k =>
+            {
+                float t = k * 5.2f;
+                // Long strokes across, working slowly away from the knees.
+                float x = Mathf.Sin(t * 5.4f) * 0.26f, z = -0.12f + 0.26f * k + Mathf.Cos(t * 10.8f) * 0.035f;
+                _home.position = c + right * x + fwd * z + Vector3.up * 0.035f;
+                _home.rotation = Quaternion.AngleAxis(x * 70f, Vector3.up) * palm;
+                _p.Pitch = 50f + Mathf.Sin(t * 5.4f) * 0.8f - 5f * k;
+                _p.ScriptCamOffset = new Vector3(x * 0.05f, 0f, 0f);
+                float gone = Smooth(Mathf.Clamp01(k * 1.08f));
+                if (mat != null) mat.SetColor(BaseColorId, new Color(full.r, full.g, full.b, full.a * (1f - gone)));
+                foreach (var fold in ragLook) fold.material.SetColor(BaseColorId, Color.Lerp(clean, new Color(0.3f, 0.07f, 0.05f), gone * 0.9f));
+                float stroke = Mathf.Floor(t * 5.4f / Mathf.PI);
+                if (stroke > lastStroke) { lastStroke = stroke; GameAudio.Instance?.PlayWipe(c); }
+            });
+            _arms.Drop(H);
+            if (rag != null) rag.gameObject.SetActive(false);
+            _arms.Release(H, 0.4f);
+            float cam1 = _p.CamHeight, pitch1 = _p.Pitch;
+            yield return Over(0.75f, k =>
+            {
+                _p.CamHeight = Mathf.Lerp(cam1, _p.StandCamY, Smooth(k));
+                _p.Pitch = Mathf.Lerp(pitch1, 34f, Smooth(k));
+                _p.ScriptCamOffset = Vector3.zero;
+            });
+            _p.EndScripted(true);
+            Busy = false;
+        }
+
+        /// <summary>The bar goes in beside the lock, and the player leans on it: once, twice, and it gives.</summary>
+        public void Pry(Vector3 at, Action gives)
+        {
+            if (_arms == null || Crowbar == null) { gives?.Invoke(); return; }
+            Play(Lever(at, gives), () => PutBarAway());
+        }
+
+        private void PutBarAway()
+        {
+            if (_arms.HeldItem(H) == Crowbar) _arms.Drop(H);
+            Crowbar.gameObject.SetActive(false);
+        }
+
+        private IEnumerator Lever(Vector3 point, Action gives)
+        {
+            yield return Approach(point, HandTool.Palm, 0.35f);
+            Vector3 flat = Vector3.ProjectOnPlane(point - _cam.position, Vector3.up).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, flat);
+            // Held like a hammer, the bar runs on past the thumb: up and away, into the gap.
+            Quaternion grip = Frame(flat * 0.72f + Vector3.down * 0.7f, H ? -right : right);
+            float side = _arms.ThumbSide(H);
+            Quaternion barInHand = Quaternion.LookRotation(Vector3.forward, Vector3.right * side);
+            Crowbar.gameObject.SetActive(true);
+            _arms.Hold(H, Crowbar, _arms.ToolLocal(H, HandTool.Palm) - barInHand * new Vector3(0f, 0.13f, 0f), barInHand, 0.01f, 0f);
+            Vector3 barDir = grip * Vector3.right * side;
+            Vector3 hand = point - barDir * 0.4f;
+            _home.SetPositionAndRotation(hand, grip);
+            _arms.Reach(H, _home, Vector3.zero, Quaternion.identity, HandTool.Palm, HandPose.Grip, 0.42f, 0.03f);
+            yield return new WaitForSeconds(0.44f);
+            GameAudio.Instance?.PlayPry(point, 0);
+            for (int i = 0; i < 3; i++)
+            {
+                bool last = i == 2;
+                float far = last ? 30f : 12f + i * 4f;
+                GameAudio.Instance?.PlayPry(point, last ? 2 : 1);
+                yield return Over(last ? 0.16f : 0.34f, k => Heave(hand, grip, right, point, far * (last ? EaseIn(k) : Smooth(k))));
+                if (last)
+                {
+                    _p.AddKick(new Vector3(2.5f, 1.5f, 1f));
+                    gives?.Invoke();
+                }
+                else
+                {
+                    _p.AddKick(new Vector3(0.8f, 0f, 0f));
+                    yield return Over(0.3f, k => Heave(hand, grip, right, point, far * (1f - Smooth(k))));
+                }
+            }
+            yield return new WaitForSeconds(0.2f);
+            _arms.Reach(H, null, Side(new Vector3(-0.26f, -0.55f, 0.16f)), Frame(new Vector3(0f, -0.7f, 0.6f), Vector3.right), HandTool.Palm, HandPose.Grip, 0.4f);
+            yield return new WaitForSeconds(0.38f);
+            PutBarAway();
+            _arms.Release(H, 0.25f);
+            yield return Straighten(0.25f);
+        }
+
+        /// <summary>Swing the hand about the end of the bar: pulling back on it.</summary>
+        private void Heave(Vector3 hand, Quaternion grip, Vector3 right, Vector3 pivot, float degrees)
+        {
+            Quaternion turn = Quaternion.AngleAxis(degrees, right);
+            _home.SetPositionAndRotation(pivot + turn * (hand - pivot), turn * grip);
         }
 
         // ------------------------------------------------------------------ hiding
@@ -592,7 +1002,7 @@ namespace CheckoutDay6
 
         private IEnumerator EnterWardrobe(HidingSpot spot)
         {
-            bool seen = InspectorAI.AnyoneSeesPlayer;
+            bool seen = Threats.AnyoneSeesPlayer;
             _p.BeginScripted();
             float hideYaw = spot.HidePoint.eulerAngles.y;
             Vector3 front = spot.ExitPoint.position;
@@ -600,20 +1010,20 @@ namespace CheckoutDay6
             // Step up to it and take both knobs.
             GripLeaves(spot, false, 0.3f);
             yield return MoveTo(front, hideYaw + 180f, 3f, _p.StandCamY, 0.3f);
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
 
             spot.SetOpen(1f, true, 0.42f);
             GameAudio.Instance?.PlayFurniture(spot.transform.position, false);
             HideNoise(spot, 1f);
             yield return new WaitForSeconds(0.36f);
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
             _arms.Release(H, 0.25f);
             _arms.Release(O, 0.25f);
 
             // In, turning round to face the room.
             GameAudio.Instance?.PlayFootstep(transform.position, false, false);
             yield return MoveTo(spot.HidePoint.position, hideYaw, 0f, spot.EyeHeight, 0.62f, 0.045f);
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
             GameAudio.Instance?.PlayHide(spot.transform.position);
 
             // Pull the doors to from inside.
@@ -622,7 +1032,7 @@ namespace CheckoutDay6
             spot.SetOpen(0f, true, 0.5f);
             GameAudio.Instance?.PlayFurniture(spot.transform.position, true, 0.3f);
             yield return new WaitForSeconds(0.46f);
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
             _p.OnConcealed(seen);
             _arms.Release(H, 0.3f);
             _arms.Release(O, 0.3f);
@@ -655,7 +1065,7 @@ namespace CheckoutDay6
 
         private IEnumerator EnterCrate(HidingSpot spot)
         {
-            bool seen = InspectorAI.AnyoneSeesPlayer;
+            bool seen = Threats.AnyoneSeesPlayer;
             _p.BeginScripted();
             float hideYaw = spot.HidePoint.eulerAngles.y;
             Vector3 front = spot.ExitPoint.position;
@@ -666,13 +1076,13 @@ namespace CheckoutDay6
             _arms.ReachWorld(H, outer, outer.position, Frame(toLid + Vector3.down * 0.2f, Vector3.down + toLid * 0.3f), HandTool.Palm, HandPose.Hook, 0.34f, 0.03f);
             _arms.Style(H, ReachStyle.Lid);
             yield return MoveTo(front, hideYaw + 180f, 34f, _p.StandCamY, 0.34f);
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
 
             spot.SetOpen(1f, true, 0.5f);
             GameAudio.Instance?.PlayFurniture(spot.transform.position, false, 0.5f);
             HideNoise(spot, 1f);
             yield return new WaitForSeconds(0.42f);
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
             _arms.Release(H, 0.3f);
 
             // One leg over, then the other, turning to face out as the knees fold.
@@ -695,7 +1105,7 @@ namespace CheckoutDay6
                     GameAudio.Instance?.PlayImpact(spot.transform.position, 0.3f, 1.2f);
                 }
             });
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
             GameAudio.Instance?.PlayHide(spot.transform.position);
 
             // Reach up and bring the lid down on top.
@@ -712,7 +1122,7 @@ namespace CheckoutDay6
                 if (GameAudio.Instance != null) GameAudio.Instance.Muffle = 0.45f * k;
             });
             GameAudio.Instance?.PlayImpact(spot.transform.position, 0.35f, 0.8f);
-            seen |= InspectorAI.AnyoneSeesPlayer;
+            seen |= Threats.AnyoneSeesPlayer;
             _p.OnConcealed(seen);
             _arms.Release(O, 0.3f);
             _p.EndScripted(false);

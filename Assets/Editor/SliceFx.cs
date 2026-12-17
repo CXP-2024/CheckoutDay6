@@ -145,8 +145,10 @@ namespace CheckoutDay6.Editor
                 }
                 else
                 {
-                    Place(glyphs, heading, "内部通知", 46, left + 2f, 100f, true, 24f, null);
-                    string tag = "不得张贴";
+                    // "Heading　stamp", as the titles are written.
+                    string[] head = title.Split('　');
+                    Place(glyphs, heading, head[0], 46, left + 2f, 100f, true, 24f, null);
+                    string tag = head.Length > 1 ? head[1] : "";
                     Place(glyphs, heading, tag, 26, right - Measure(heading, tag, 26, 6f), 98f, true, 6f, null);
                 }
 

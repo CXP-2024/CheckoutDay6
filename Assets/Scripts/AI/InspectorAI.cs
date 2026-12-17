@@ -19,7 +19,7 @@ namespace CheckoutDay6
     /// </summary>
     public class InspectorAI : MonoBehaviour
     {
-        public enum State { Patrol, Investigate, LookAround, CheckSpot, Aim, Recover, Chase }
+        public enum State { Patrol, Investigate, LookAround, CheckSpot, Aim, Recover, Chase, Suppress, Steady, Held, Repair }
 
         public static readonly List<InspectorAI> All = new List<InspectorAI>();
 
@@ -74,6 +74,9 @@ namespace CheckoutDay6
         public int SoundsIgnoredWhileAiming { get; private set; }
         public int SpotsChecked { get; private set; }
         public int DoorsOpened { get; private set; }
+        public int GuestsShot { get; private set; }
+        public int TimesGrabbed { get; private set; }
+        public int Repairs { get; private set; }
         public float DistanceWalked { get; private set; }
 
         public static float MaxDetection
@@ -131,6 +134,8 @@ namespace CheckoutDay6
         private bool _spotReached;
         private float _investigateTimeout;
         private float _nextBarkAt;
+        private InfectedAI _foe;
+        private float _unawareUntil, _repairAt = -1f, _foeLost;
         private float _stepAccum;
         private float _doorPause;
         private float _muzzleUntil;
@@ -199,11 +204,23 @@ namespace CheckoutDay6
                 return;
             }
 
+            if (Talk.Active)
+            {
+                Agent.isStopped = true;
+                UpdateAnimation();
+                return;
+            }
+
             float dt = Time.deltaTime;
             UpdateSight(dt);
+            WatchForGuests();
 
             switch (Current)
             {
+                case State.Suppress: TickSuppress(dt); break;
+                case State.Steady: TickSteady(dt); break;
+                case State.Held: TickHeld(dt); break;
+                case State.Repair: TickRepair(dt); break;
                 case State.Patrol: TickPatrol(dt); break;
                 case State.Investigate: TickInvestigate(dt); break;
                 case State.LookAround: TickLookAround(dt); break;
@@ -263,7 +280,7 @@ namespace CheckoutDay6
                 rate = 1.1f * vis;
             }
 
-            SeesPlayer = visibleTarget && inView && (Clear(eye, head) || Clear(eye, chest));
+            SeesPlayer = visibleTarget && inView && Time.time > _unawareUntil && (Clear(eye, head) || Clear(eye, chest));
 
             if (SeesPlayer)
             {
@@ -277,7 +294,7 @@ namespace CheckoutDay6
                 if (Detection < 0.2f) _suspicionRaised = false;
             }
 
-            if (IsAlerted) return;
+            if (IsAlerted || Busy) return;
 
             if (Detection >= 1f)
             {
@@ -298,6 +315,7 @@ namespace CheckoutDay6
             Vector3 ear = Eye != null ? Eye.position : transform.position + Vector3.up * 1.6f;
             if (!Hearing.CanHear(e.Position, e.Radius, ear)) return;
 
+            if (Busy) return;
             // Nothing he hears interrupts an aim that has already started.
             if (Current == State.Aim || Current == State.Recover)
             {
@@ -344,7 +362,7 @@ namespace CheckoutDay6
         private void SetState(State s)
         {
             Current = s;
-            bool aiming = s == State.Aim || s == State.Recover;
+            bool aiming = s == State.Aim || s == State.Recover || s == State.Suppress || s == State.Steady || s == State.Held;
             Agent.updateRotation = !aiming;
             if (aiming)
             {
@@ -366,6 +384,8 @@ namespace CheckoutDay6
             SetState(State.Patrol);
             Agent.speed = PatrolSpeed;
             _waitTimer = 0f;
+            // The lights are still out: that comes before the rounds.
+            if (PowerGrid.Instance != null && PowerGrid.Instance.IsCut && _repairAt >= 0f) { BeginRepair(); return; }
             if (PatrolPoints == null || PatrolPoints.Length == 0) return;
 
             float best = float.MaxValue;
@@ -635,6 +655,152 @@ namespace CheckoutDay6
             }
         }
 
+        // ------------------------------------------------------------------ the guests, and the lights
+
+        /// <summary>Taken up with something other than the player.</summary>
+        private bool Busy => Current == State.Suppress || Current == State.Steady || Current == State.Held;
+
+        /// <summary>Staging: put her here, going about her round.</summary>
+        public void PutAt(Vector3 where, float yaw)
+        {
+            if (NavMesh.SamplePosition(where, out var hit, 1.5f, NavMesh.AllAreas)) where = hit.position;
+            if (Agent.enabled) Agent.Warp(where); else transform.position = where;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            _lastPos = transform.position;
+        }
+
+        /// <summary>Her mind is elsewhere: she does not take the player in for this long.</summary>
+        public void Unaware(float seconds) => _unawareUntil = Time.time + seconds;
+
+        private void WatchForGuests()
+        {
+            if (Busy || Current == State.Aim || InfectedAI.All.Count == 0) return;
+            Vector3 eye = Eye != null ? Eye.position : transform.position + Vector3.up * 1.6f;
+            InfectedAI near = null;
+            float best = SeesPlayer && IsAlerted ? Vector3.Distance(transform.position, _player.transform.position) : 12f;
+            for (int i = 0; i < InfectedAI.All.Count; i++)
+            {
+                var g = InfectedAI.All[i];
+                if (g.IsDown) continue;
+                Vector3 to = g.transform.position + Vector3.up * 1.2f - eye;
+                if (to.magnitude > best) continue;
+                if (to.magnitude > 2.4f && Vector3.Angle(transform.forward, new Vector3(to.x, 0f, to.z)) > 62f) continue;
+                if (!Clear(eye, eye + to)) continue;
+                best = to.magnitude;
+                near = g;
+            }
+            if (near == null) return;
+            _foe = near;
+            Bark(near.Id == "lin" ? "林女士。请回房间。" : "这位先生。请回房间。", true);
+            SetState(State.Suppress);
+            _stateTimer = _aimDuration = 1.25f;
+            _foeLost = 0f;
+            GameAudio.Instance?.PlayGunCock(transform.position);
+        }
+
+        private void TickSuppress(float dt)
+        {
+            if (_foe == null || _foe.IsDown) { AfterGuest(); return; }
+            Vector3 chest = _foe.transform.position + Vector3.up * 1.2f;
+            FaceTowards(_foe.transform.position, dt, 10f);
+            _foeLost = Clear(Eye.position, chest) ? 0f : _foeLost + dt;
+            if (_foeLost > 0.6f)
+            {
+                BeginInvestigate(_foe.transform.position, InvestigateSpeed, false);
+                return;
+            }
+            _stateTimer -= dt;
+            if (_stateTimer > 0f) return;
+
+            ShotsFired++;
+            GuestsShot++;
+            Vector3 muzzle = Rig != null && Rig.Muzzle != null ? Rig.Muzzle.position : transform.position + Vector3.up * 1.4f;
+            GameAudio.Instance?.PlayGunshot(muzzle);
+            if (MuzzleLight != null) { MuzzleLight.enabled = true; _muzzleUntil = Time.time + 0.05f; }
+            if (Rig != null) Rig.Kick();
+            if (Effects != null) Effects.Fire(muzzle, chest, true, Occluders);
+            _foe.Shot(muzzle);
+            SoundEmitter.Emit(transform.position, 34f, SoundCategory.InspectorGunshot, gameObject);
+            SetState(State.Steady);
+            _stateTimer = 2.4f;
+        }
+
+        private void TickSteady(float dt)
+        {
+            _stateTimer -= dt;
+            if (_stateTimer <= 0f) AfterGuest();
+        }
+
+        private void AfterGuest()
+        {
+            _foe = null;
+            Bark("各位住客，请不要惊慌。");
+            EnterPatrol(false);
+        }
+
+        /// <summary>One of them has got hold of her. The torch goes wild; then she is angry.</summary>
+        public void Grabbed(InfectedAI by)
+        {
+            TimesGrabbed++;
+            _foe = by;
+            SetState(State.Held);
+            _stateTimer = 1.5f;
+            GameAudio.Instance?.PlayHurtAt(transform.position);
+        }
+
+        private void TickHeld(float dt)
+        {
+            transform.Rotate(0f, Mathf.Sin(Time.time * 9f) * 160f * dt, 0f);
+            _stateTimer -= dt;
+            if (_stateTimer > 0f) return;
+            SetState(State.Suppress);
+            _stateTimer = _aimDuration = 0.55f;
+            _foeLost = 0f;
+        }
+
+        public void OnPowerCut()
+        {
+            _repairAt = Time.time;
+            if (IsAlerted || Busy) return;
+            Bark("……又跳闸。", true);
+            BeginRepair();
+        }
+
+        private bool _atBox;
+
+        private void BeginRepair()
+        {
+            var grid = PowerGrid.Instance;
+            if (grid == null || grid.RepairPoint == null) return;
+            SetState(State.Repair);
+            _atBox = false;
+            Agent.speed = InvestigateSpeed;
+            SetDestination(grid.RepairPoint.position);
+        }
+
+        private void TickRepair(float dt)
+        {
+            var grid = PowerGrid.Instance;
+            if (grid == null || !grid.IsCut) { _repairAt = -1f; EnterPatrol(false); return; }
+            if (!_atBox)
+            {
+                if (!Arrived(0.5f)) return;
+                if (Vector3.Distance(transform.position, grid.RepairPoint.position) > 1.6f) { SetDestination(grid.RepairPoint.position); return; }
+                _atBox = true;
+                _stateTimer = 6f;
+                Agent.ResetPath();
+                if (Anim != null) Anim.SetTrigger(TryDoorId);
+                return;
+            }
+            if (grid.Box != null) FaceTowards(grid.Box.position, dt, 6f);
+            _stateTimer -= dt;
+            if (_stateTimer > 0f) return;
+            Repairs++;
+            _repairAt = -1f;
+            grid.Restore();
+            EnterPatrol(false);
+        }
+
         // ------------------------------------------------------------------ helpers
 
         private void SetDestination(Vector3 where)
@@ -675,7 +841,7 @@ namespace CheckoutDay6
             if (_doorPause > 0f)
             {
                 _doorPause -= dt;
-                if (_doorPause <= 0f && Current != State.Aim && Current != State.Recover) Agent.isStopped = false;
+                if (_doorPause <= 0f && Current != State.Aim && Current != State.Recover && !Busy) Agent.isStopped = false;
                 return;
             }
             if (!Agent.hasPath || Agent.isStopped) return;
@@ -709,7 +875,7 @@ namespace CheckoutDay6
             }
         }
 
-        private static bool SegmentsCross(Vector3 p1, Vector3 p2, Vector3 q1, Vector3 q2)
+        public static bool SegmentsCross(Vector3 p1, Vector3 p2, Vector3 q1, Vector3 q2)
         {
             float d1 = Side(q1, q2, p1), d2 = Side(q1, q2, p2);
             float d3 = Side(p1, p2, q1), d4 = Side(p1, p2, q2);
@@ -744,8 +910,10 @@ namespace CheckoutDay6
 
         private void UpdateTorchAndAim(float dt)
         {
-            bool aiming = Current == State.Aim || (Current == State.Recover && SeesPlayer);
-            Vector3 target = LastKnownPosition + Vector3.up * (_player.IsCrouching ? 0.6f : 1.15f);
+            bool atGuest = Current == State.Suppress || (Current == State.Steady && _foe != null && !_foe.IsDown);
+            bool aiming = atGuest || Current == State.Aim || (Current == State.Recover && SeesPlayer);
+            Vector3 target = atGuest && _foe != null ? _foe.transform.position + Vector3.up * 1.15f
+                : LastKnownPosition + Vector3.up * (_player.IsCrouching ? 0.6f : 1.15f);
 
             if (Rig != null)
             {
@@ -756,7 +924,7 @@ namespace CheckoutDay6
             if (Torch != null)
             {
                 float wantPitch = 12f;
-                if (IsAlerted)
+                if (IsAlerted || atGuest)
                 {
                     Vector3 to = target - Torch.transform.position;
                     wantPitch = -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;

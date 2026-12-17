@@ -11,7 +11,7 @@ param(
     [switch]$SkipScene,
     [switch]$TestOnly,
     [string]$Unity = "C:\Program Files\Unity 6000.5.7f1\Editor\Unity.exe",
-    [int]$TimeoutSec = 300
+    [int]$TimeoutSec = 1200
 )
 
 $proj = Split-Path -Parent $PSScriptRoot

@@ -17,12 +17,17 @@ namespace CheckoutDay6
     {
         None,
         ServiceKey,
-        Medkit
+        Medkit,
+        Keyring,
+        Badge07,
+        Crowbar,
+        Inhibitor
     }
 
     /// <summary>
-    /// Runs the night-four slice: objective chain, subtitles, note reading, pause,
-    /// death / retry from the last checkpoint and the end-of-night card.
+    /// Runs whichever phase of the story is being played: subtitles, note reading, pause,
+    /// death / retry from the last checkpoint and the page each phase ends on. What there is
+    /// to do, and what things answer, is the <see cref="CheckoutDay6.Chapter"/>'s business.
     /// The HUD only reads state from here; nothing here draws anything.
     /// </summary>
     [DefaultExecutionOrder(-100)]
@@ -33,14 +38,17 @@ namespace CheckoutDay6
         public FirstPersonController Player;
 
         [Header("Intro")]
-        public string TitleLine = "第四日 · 夜";
-        public string TitleSubLine = "23:40　员工宿舍";
         public float IntroDuration = 4.5f;
 
         // ---- progression ----
-        public NightStage Stage { get; private set; }
-        public bool HasServiceKey { get; private set; }
-        public bool HasSealNotice { get; private set; }
+        /// <summary>Everything the story remembers, as it is now.</summary>
+        public StoryState Story { get; private set; } = new StoryState();
+        public Chapter Chapter { get; private set; }
+        public string TitleLine => Chapter.TitleLine;
+        public string TitleSubLine => Chapter.TitleSubLine;
+        public NightStage Stage => Story.Stage;
+        public bool HasServiceKey => Story.HasServiceKey;
+        public bool HasSealNotice => Story.HasSealNotice;
         public float ObjectiveChangedAt { get; private set; } = -100f;
 
         // ---- modal state ----
@@ -64,15 +72,17 @@ namespace CheckoutDay6
         public bool NoteWillBeKept => _openNote != null && _openNote.TakenAfterRead && !IsConsumed(_openNote.PersistId);
 
         /// <summary>Player input (move, look, interact) is ignored while this is true.</summary>
-        public bool InputBlocked => AtTitle || IsPaused || IsReadingNote || IsEnded || IsDead || _sinceStart < 1.2f;
+        public bool InputBlocked => AtTitle || IsPaused || IsReadingNote || IsEnded || IsDead || Talk.Active || Blackout > 0.5f || _sinceStart < 1.2f;
 
-        public bool IsNight => true;
+        public bool IsNight => Chapter.IsNight;
+        /// <summary>The screen dipped to black for a moment while something is done off it.</summary>
+        public float Blackout { get; private set; }
 
         // ---- stats shown on the end card ----
-        public float NightElapsed { get; private set; }
-        public int TimesSpotted { get; private set; }
-        public int TimesShot { get; private set; }
-        public int TimesHid { get; set; }
+        public float NightElapsed => Story.Elapsed;
+        public int TimesSpotted => Story.TimesSpotted;
+        public int TimesShot => Story.TimesShot;
+        public int TimesHid { get => Story.TimesHid; set => Story.TimesHid = value; }
 
         // ---- subtitles ----
         public struct Line
@@ -94,15 +104,11 @@ namespace CheckoutDay6
         private int _noteOpenedFrame;
         private float _diedAt;
         private NoteInteractable _openNote;
-        private readonly HashSet<string> _consumed = new HashSet<string>();
+        private bool _resumed;
 
-        // ---- checkpoint: survives the scene reload done on retry ----
-        private static bool s_hasCheckpoint;
         private static bool s_titleSeen;
-        private static NightStage s_stage;
-        private static bool s_key, s_notice;
-        private static int s_medkits;
-        private static readonly HashSet<string> s_consumed = new HashSet<string>();
+        /// <summary>The title was left by "go on": play from the checkpoint. Otherwise from the beginning.</summary>
+        private static bool s_fromCheckpoint;
 
         private void Awake()
         {
@@ -112,21 +118,21 @@ namespace CheckoutDay6
             Time.timeScale = AtTitle ? 0f : 1f;
             Application.runInBackground = true;
 
-            if (s_hasCheckpoint)
-            {
-                Stage = s_stage;
-                HasServiceKey = s_key;
-                HasSealNotice = s_notice;
-                foreach (var id in s_consumed) _consumed.Add(id);
-            }
+            StorySave.LoadFromDisk();
+            // The title is always filmed on the fourth night, whatever the save says.
+            if (!AtTitle && s_fromCheckpoint && StorySave.Has) Story = StorySave.Restore();
+            _resumed = Story.PhaseOpened;
+            Chapter = Chapter.For(Story.Phase);
+            Chapter.Attach(this);
         }
 
         private void Start()
         {
             if (Player == null) Player = FindFirstObjectByType<FirstPersonController>();
-            if (s_hasCheckpoint && Player != null) Player.Medkits = s_medkits;
+            if (Player != null) Player.Medkits = Story.Medkits;
+            Chapter.Dress();
 
-            GameAudio.Instance?.SetNightAmbience(true);
+            GameAudio.Instance?.SetAmbience(Chapter.IsNight);
             SetCursorLocked(!AtTitle);
             if (!AtTitle) OpenNight();
         }
@@ -137,29 +143,30 @@ namespace CheckoutDay6
             if (!AtTitle) return;
             AtTitle = false;
             s_titleSeen = true;
+            s_fromCheckpoint = true;
+            StorySave.Clear();
             _sinceStart = 0f;
             Time.timeScale = 1f;
             SetCursorLocked(true);
             OpenNight();
         }
 
+        /// <summary>There is a night to go back to.</summary>
+        public bool CanContinue => StorySave.Has;
+
+        /// <summary>From the title: back into the story where it was left.</summary>
+        public void ContinueStory()
+        {
+            if (!AtTitle || !StorySave.Has) return;
+            s_titleSeen = true;
+            s_fromCheckpoint = true;
+            Reload();
+        }
+
         private void OpenNight()
         {
             ObjectiveChangedAt = Time.unscaledTime + IntroDuration;
-
-            if (!s_hasCheckpoint)
-            {
-                Say("广播", "各位员工，晚上好。夜间查房已经开始，请留在宿舍内。", 4.5f, IntroDuration);
-                Say("广播", "祝您休息愉快。", 2.5f);
-            }
-            else
-            {
-                // Say what was kept, so nobody goes looking for something already in their pocket.
-                string kept = HasSealNotice ? "封楼通知还在口袋里。"
-                    : HasServiceKey ? "档案室的钥匙还在口袋里。"
-                    : "外面的脚步声还在。";
-                Say("", "你又回到了宿舍。" + kept, 4f, 1.5f);
-            }
+            Chapter.Open(_resumed);
         }
 
         private void OnDestroy()
@@ -177,8 +184,8 @@ namespace CheckoutDay6
             if (IsEnded)
             {
                 EndFade = Mathf.MoveTowards(EndFade, 1f, Time.unscaledDeltaTime * 0.6f);
-                if (GameInput.GetRestartPressed()) { GameAudio.Instance?.PlayMenuConfirm(true); RestartNight(true); }
-                else if (GameInput.GetPausePressed()) QuitGame();
+                if (EndFade > 0.95f && GameInput.GetConfirmPressed()) { GameAudio.Instance?.PlayMenuConfirm(true); TurnPage(); }
+                else if (GameInput.GetPausePressed()) { GameAudio.Instance?.PlayMenuConfirm(false); ReturnToTitle(); }
                 return;
             }
 
@@ -209,44 +216,35 @@ namespace CheckoutDay6
                 else CloseNote();
             }
 
-            NightElapsed += Time.deltaTime;
+            Story.Elapsed += Time.deltaTime;
+            Chapter.Tick(Time.deltaTime);
             // Danger is what the player feels: being noticed, being hunted, or simply having
             // him close by, even through a wall.
-            float near = Player != null ? Mathf.Clamp01(1f - InspectorAI.NearestDistance(Player.transform.position) / 8f) * 0.6f : 0f;
-            float danger = Mathf.Max(InspectorAI.MaxDetection * 0.7f, InspectorAI.AnyoneAlerted ? 1f : 0f, near);
+            float near = Player != null ? Mathf.Clamp01(1f - Threats.NearestDistance(Player.transform.position) / 8f) * 0.6f : 0f;
+            float danger = Mathf.Max(Threats.MaxDetection * 0.7f, Threats.AnyoneAlerted ? 1f : 0f, near);
             GameAudio.Instance?.SetDanger(danger);
         }
 
         // ------------------------------------------------------------------ objectives
 
-        public string ObjectiveText
-        {
-            get
-            {
-                switch (Stage)
-                {
-                    case NightStage.ReadWarning: return "看看桌上那张纸条";
-                    case NightStage.FindKey: return "去布草间，找前任藏起来的备用钥匙";
-                    case NightStage.FindNotice: return "用钥匙进档案室，找第六日的安排";
-                    case NightStage.ReturnToDorm: return "回员工宿舍，躺回床上";
-                    default: return "";
-                }
-            }
-        }
+        public string ObjectiveText => Chapter.Objective;
+
+        /// <summary>Show the objective again: it, or the list under it, has changed.</summary>
+        public void ObjectiveChanged() => ObjectiveChangedAt = Time.unscaledTime;
 
         public void AdvanceTo(NightStage stage)
         {
             if (stage <= Stage) return;
-            Stage = stage;
-            ObjectiveChangedAt = Time.unscaledTime;
-            SaveCheckpoint();
+            Story.Stage = stage;
+            ObjectiveChanged();
+            Commit();
         }
 
-        public bool IsConsumed(string persistId) => !string.IsNullOrEmpty(persistId) && _consumed.Contains(persistId);
+        public bool IsConsumed(string persistId) => !string.IsNullOrEmpty(persistId) && Story.Consumed.Contains(persistId);
 
         public void MarkConsumed(string persistId)
         {
-            if (!string.IsNullOrEmpty(persistId)) _consumed.Add(persistId);
+            if (!string.IsNullOrEmpty(persistId) && !Story.Consumed.Contains(persistId)) Story.Consumed.Add(persistId);
         }
 
         public void OnItemPicked(ItemId item, string persistId)
@@ -255,16 +253,15 @@ namespace CheckoutDay6
             switch (item)
             {
                 case ItemId.ServiceKey:
-                    HasServiceKey = true;
-                    Say("", "一把贴着“档案”标签的钥匙。", 3f);
-                    AdvanceTo(NightStage.FindNotice);
+                    Story.HasServiceKey = true;
                     break;
                 case ItemId.Medkit:
                     if (Player != null) Player.Medkits++;
                     Say("", "拿到一个医疗包。按 H 使用。", 2.6f);
                     break;
             }
-            SaveCheckpoint();
+            Chapter.ItemPicked(item);
+            Commit();
         }
 
         public void UseServiceKeyOn(DoorInteractable door)
@@ -273,21 +270,13 @@ namespace CheckoutDay6
             Say("", "钥匙转动了。", 2f);
         }
 
-        private void SaveCheckpoint()
+        /// <summary>This is where the player comes back to, now and after the game is closed.</summary>
+        public void Commit()
         {
-            s_hasCheckpoint = true;
-            s_stage = Stage;
-            s_key = HasServiceKey;
-            s_notice = HasSealNotice;
-            s_medkits = Player != null ? Player.Medkits : 1;
-            s_consumed.Clear();
-            foreach (var id in _consumed) s_consumed.Add(id);
-        }
-
-        public static void ClearCheckpoint()
-        {
-            s_hasCheckpoint = false;
-            s_consumed.Clear();
+            if (Player != null) Story.Medkits = Player.Medkits;
+            Story.PhaseOpened = true;
+            s_fromCheckpoint = true;
+            StorySave.Commit(Story);
         }
 
         // ------------------------------------------------------------------ notes
@@ -317,24 +306,7 @@ namespace CheckoutDay6
             var note = _openNote;
             _openNote = null;
             if (Player != null && Player.Actions != null) Player.Actions.OnNoteClosedExternally();
-            if (note == null) return;
-
-            switch (note.NoteId)
-            {
-                case "warning":
-                    AdvanceTo(NightStage.FindKey);
-                    break;
-                case "seal_notice":
-                    if (!HasSealNotice)
-                    {
-                        HasSealNotice = true;
-                        MarkConsumed(note.PersistId);
-                        AdvanceTo(NightStage.ReturnToDorm);
-                        Say("", "你把通知折好，塞进了制服口袋。", 3f);
-                        note.OnTaken();
-                    }
-                    break;
-            }
+            if (note != null) Chapter.NoteClosed(note);
         }
 
         // ------------------------------------------------------------------ subtitles
@@ -362,6 +334,22 @@ namespace CheckoutDay6
             UpdateLines();
         }
 
+        /// <summary>Take down whatever is on screen.</summary>
+        public void ClearLine()
+        {
+            _lines.Clear();
+            _lineEndsAt = 0f;
+        }
+
+        /// <summary>The screen dips to black, something is done, and it comes back.</summary>
+        public System.Collections.IEnumerator Blink(float held, System.Action done)
+        {
+            while (Blackout < 1f) { Blackout = Mathf.MoveTowards(Blackout, 1f, Time.deltaTime * 3.4f); yield return null; }
+            done?.Invoke();
+            yield return new WaitForSeconds(held);
+            while (Blackout > 0f) { Blackout = Mathf.MoveTowards(Blackout, 0f, Time.deltaTime * 2.2f); yield return null; }
+        }
+
         private System.Collections.IEnumerator SayLater(string speaker, string text, float duration, float delay)
         {
             yield return new WaitForSecondsRealtime(delay);
@@ -378,8 +366,8 @@ namespace CheckoutDay6
 
         // ------------------------------------------------------------------ flow
 
-        public void NotifySpotted() => TimesSpotted++;
-        public void NotifyShot() => TimesShot++;
+        public void NotifySpotted() => Story.TimesSpotted++;
+        public void NotifyShot() => Story.TimesShot++;
 
         public void OnPlayerDied(string reason)
         {
@@ -391,20 +379,21 @@ namespace CheckoutDay6
 
         public bool TryCompleteNight()
         {
-            if (Stage != NightStage.ReturnToDorm)
-            {
-                Say("", "现在还睡不着。", 2.2f);
-                return false;
-            }
-            if (InspectorAI.AnyoneAlerted)
-            {
-                Say("", "她就在外面。现在躺下等于送死。", 2.6f);
-                return false;
-            }
-            Stage = NightStage.Complete;
+            if (Talk.Active || !Chapter.TryBed()) return false;
             IsEnded = true;
-            ClearCheckpoint();
+            if (Player != null) Story.Medkits = Player.Medkits;
+            // From here on, coming back means waking up in the next phase.
+            if (Chapter.Next.HasValue) StorySave.Commit(Story.Next(Chapter.Next.Value));
             return true;
+        }
+
+        /// <summary>On from the page a phase ends on: the next one, or the title if this is as far as it goes.</summary>
+        public void TurnPage()
+        {
+            if (!Chapter.Next.HasValue) { ReturnToTitle(); return; }
+            s_titleSeen = true;
+            s_fromCheckpoint = true;
+            Reload();
         }
 
         public void SetPaused(bool paused)
@@ -416,17 +405,30 @@ namespace CheckoutDay6
 
         public void RestartNight(bool fromScratch)
         {
-            if (fromScratch) ClearCheckpoint();
+            if (fromScratch) { StorySave.Clear(); s_fromCheckpoint = false; }
+            Reload();
+        }
+
+        private static void Reload()
+        {
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        /// <summary>Self-test: open a given phase with a given past.</summary>
+        public static void JumpTo(StoryState state)
+        {
+            StorySave.Commit(state);
+            s_titleSeen = true;
+            s_fromCheckpoint = true;
+            Reload();
         }
 
         /// <summary>Back to the title screen; the checkpoint is kept, so the night can be picked up again.</summary>
         public void ReturnToTitle()
         {
             s_titleSeen = false;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            Reload();
         }
 
         public void QuitGame() => GameExit.Quit();

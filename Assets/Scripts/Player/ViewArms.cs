@@ -289,6 +289,8 @@ namespace CheckoutDay6
         [NonSerialized] public bool TorchUp;
 
         private bool _torchWasUp;
+        private float _torchShown;
+        private MeshRenderer[] _torchLooks;
         private Quaternion _prevCamRot;
         private Vector2 _sway;
         private float _noise;
@@ -480,6 +482,9 @@ namespace CheckoutDay6
             StartBlend(a, time, 0f);
             a.Overridden = false;
         }
+
+        /// <summary>Is this hand holding on to, or on its way to, something on that object?</summary>
+        public bool On(bool left, Transform anchor) => Get(left).Overridden && Get(left).Anchor == anchor;
 
         public bool Settled(bool left) => Get(left).T >= 1f;
 
@@ -728,6 +733,12 @@ namespace CheckoutDay6
                 _noise += dt;
             }
             _prevCamRot = c.rotation;
+
+            // Put away, it is put away: the hand that carried it may have something else to do.
+            if (_torchLooks == null && Torch != null) _torchLooks = Torch.GetComponentsInChildren<MeshRenderer>(true);
+            _torchShown = TorchUp ? 0.4f : _torchShown - dt;
+            if (_torchLooks != null)
+                foreach (var r in _torchLooks) r.enabled = _torchShown > 0f;
 
             if (TorchUp != _torchWasUp)
             {
