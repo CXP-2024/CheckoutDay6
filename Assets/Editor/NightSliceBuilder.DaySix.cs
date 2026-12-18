@@ -654,7 +654,7 @@ namespace CheckoutDay6.Editor
                 var door = GameObject.Find("Door_006").GetComponent<DoorInteractable>();
                 cuts.Add(new EndingStage.Cut
                 {
-                    Ending = Ending.CheckedIn, Set = s, InHouse = true, Door = door, Plate = "009", Walking = true,
+                    Ending = Ending.CheckedIn, Set = s, InHouse = true, Door = door, Plate = MadeMesh("doorplates", "Plate_" + Plates["009"]), Walking = true,
                     Look = Object.FindFirstObjectByType<PhaseDirector>().Looks[(int)StoryPhase.DayFive],
                     From = Aim(s.transform, "From", new Vector3(-3.4f, 1.62f, 4.15f), new Vector3(1.4f, 1.5f, 4.5f)),
                     To = Aim(s.transform, "To", new Vector3(1.8f, 1.62f, 3.95f), new Vector3(1.83f, 1.5f, 6f)),

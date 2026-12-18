@@ -734,7 +734,7 @@ namespace CheckoutDay6
 
                 // ---- crate: over the side, lid down, out again
                 HidingSpot crate = null;
-                foreach (var hs in HidingSpot.AllSpots) if (hs.SpotType == HidingType.WoodenCrate && hs.transform.position.y > -1f) crate = hs;
+                foreach (var hs in HidingSpot.AllSpots) if (hs.SpotType == HidingType.WoodenCrate && Mathf.Abs(hs.transform.position.y) < 1f) crate = hs;
                 if (crate != null)
                 {
                     Vector3 before = crate.ExitPoint.position + crate.ExitPoint.forward * 0.5f;

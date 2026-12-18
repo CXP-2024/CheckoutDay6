@@ -610,6 +610,14 @@ namespace CheckoutDay6.Editor
             Close("P_05_Crate_F", new Vector3(-2.2f, 1.5f, 0.6f), new Vector3(-3.5f, 0.45f, 1.7f));
             Close("P_06_Hatch_F", new Vector3(-2.2f, 1.4f, 0.8f), new Vector3(-1.35f, 0f, 1.35f));
             Close("P_07_Door_F", new Vector3(4.6f, 1.6f, 4.0f), new Vector3(5.5f, 1.15f, 5.2f));
+            // The plates on the doors, by day and by torchlight, close to and from where one stands to open them.
+            Close("PD5_20_Plate005", new Vector3(-1.9f, 1.65f, 4.93f), new Vector3(-1.8f, 1.62f, 5.18f));
+            Close("PD5_21_Plate005_Far", new Vector3(-2.5f, 1.62f, 3.9f), new Vector3(-1.8f, 1.5f, 5.18f));
+            Close("PD5_22_PlateDorm", new Vector3(-4.68f, 1.65f, -4.88f), new Vector3(-4.8f, 1.62f, -5.18f));
+            Close("P_20_Plate008_F", new Vector3(5.25f, 1.66f, 4.6f), new Vector3(5.4f, 1.62f, 5.18f));
+            Close("P_21_PlateStairs_F", new Vector3(0.3f, 1.62f, -4.0f), new Vector3(0f, 1.5f, -5.18f));
+            Close("P_22_PlatePower_F", new Vector3(1.35f, Below + 1.66f, -3.5f), new Vector3(1.2f, Below + 1.62f, -3.02f));
+            Close("PD6_20_PlateOffice", new Vector3(4.1f, Above + 1.64f, 4.5f), new Vector3(4.3f, Above + 1.62f, 3.82f));
         }
 
         private static string _viewPhase;

@@ -177,6 +177,8 @@ def surfaces():
     Mat("steel", steel, (0.26, 0.26, 0.27), rough=0.36, metal=0.95, grime=(0.06, 0.05, 0.04), grimy=0.7, reach=0.03, scale=12, bump=0.1, stretch=(1, 1, 3))
     Mat("iron", (0.075, 0.08, 0.08), (0.05, 0.05, 0.052), rough=0.5, metal=0.75, grime=(0.09, 0.045, 0.02), grimy=0.7, wear=(0.3, 0.3, 0.3), wear_amt=0.8, wear_rough=0.35, wear_metal=1.0, scale=10, bump=0.5, speck=0.1)
     Mat("brass", (0.50, 0.34, 0.13), (0.36, 0.23, 0.08), rough=0.28, metal=1.0, grime=(0.05, 0.035, 0.015), grimy=0.85, reach=0.015, scale=22, wear=(0.72, 0.53, 0.24), wear_amt=0.8, wear_rough=0.2, wear_metal=1.0, wear_r=0.0025)
+    Mat("plate_brass", (0.62, 0.44, 0.18), (0.47, 0.31, 0.12), rough=0.30, metal=0.85, grime=(0.055, 0.05, 0.026), grimy=1.0, reach=0.008, scale=26, wear=(0.82, 0.64, 0.33), wear_amt=0.85, wear_rough=0.2, wear_metal=1.0, wear_r=0.0012)
+    Mat("plate_field", (0.016, 0.015, 0.014), (0.034, 0.030, 0.024), rough=0.52, grime=(0.11, 0.085, 0.054), grimy=1.0, reach=0.012, scale=24, rough_vary=0.2, wear=(0.36, 0.25, 0.11), wear_amt=0.6, wear_rough=0.5, wear_metal=0.8, speck=0.75, bump=0.35, bump_scale=90)
     Mat("rubber", (0.02, 0.02, 0.022), (0.035, 0.033, 0.03), rough=0.75, grimy=0.35, scale=20, bump=0.3)
     Mat("bakelite", (0.022, 0.014, 0.011), (0.035, 0.02, 0.014), rough=0.25, grime=(0.12, 0.1, 0.08), grimy=0.35, reach=0.02, wear=(0.1, 0.065, 0.045), wear_amt=0.6, wear_rough=0.6, wear_metal=0.0, scale=16)
     Mat("red_bakelite", (0.30, 0.02, 0.014), (0.2, 0.014, 0.01), rough=0.28, grimy=0.5, reach=0.02, wear=(0.09, 0.03, 0.025), wear_amt=0.8, wear_rough=0.6, wear_metal=0.0, scale=16)
@@ -1510,6 +1512,102 @@ def lift():
 
 # ------------------------------------------------------------------ bake and write
 
+PLATES = [("002", "002"), ("005", "005"), ("006", "006"), ("008", "008"), ("009", "009"), ("Dorm", "员工宿舍"), ("Stairs", "楼梯间"), ("Pantry", "备餐间"), ("Linen", "布草间"), ("Archive", "档案室"),
+          ("Dining", "餐厅"), ("Treatment", "疗程室"), ("Tools", "工具间"), ("Power", "配电室"), ("Stores", "储藏室"), ("Reception", "前台"), ("BackOffice", "办公室"), ("Office", "管家办公室")]
+
+
+def scooped(hx, hy, r, d, n=8):
+    """A plate with its corners scooped out, drawn in by d all round; the scoops keep their centres."""
+    R, pts = r + d, []
+    a0 = math.asin(d / R)
+    for sx, sy, rev in ((1, 1, False), (-1, 1, True), (-1, -1, False), (1, -1, True)):
+        arc = []
+        for k in range(n + 1):
+            a = a0 + (math.pi / 2 - 2 * a0) * k / n
+            arc.append((sx * (hx - math.sin(a) * R), sy * (hy - math.cos(a) * R)))
+        # Anticlockwise: in along the right-hand scoop, across the top, out along the left one.
+        pts += arc[::-1] if rev else arc
+    return pts
+
+
+def fronted(ob):
+    """An open shell has no inside to tell its normals by: turn it so that most of it looks off the door."""
+    if sum(p.normal.y * p.area for p in ob.data.polygons) > 0:
+        ob.data.flip_normals()
+    return ob
+
+
+def ring(hx, hy, r, steps, mat, fill=False):
+    """Steps of (drawn in by, height off the door) round such a plate, joined in order."""
+    bm = bmesh.new()
+    rings = [[bm.verts.new(U(x, y, z)) for x, y in scooped(hx, hy, r, d)] for d, z in steps]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    if fill:
+        bm.faces.new(rings[-1])
+    return fronted(finish("part", bm, mat, 45))
+
+
+def letters(text, wide, tall, spacing, z0, z1, mat, fat):
+    """Raised letters, from a real typeface. Serif hairlines are too thin to cast, so they are fattened a little.
+    Sized to fit: so tall, or so wide, whichever is reached first."""
+    font = bpy.data.fonts.load(os.path.join(HERE, "..", "..", "Assets", "ThirdParty", "Fonts", "SourceHanSerifCN-Regular.otf"), check_existing=True)
+    cu = bpy.data.curves.new("text", "FONT")
+    cu.body, cu.font, cu.size, cu.space_character = text, font, 1.0, spacing
+    cu.align_x = "CENTER"
+    probe = bpy.data.objects.new("probe", cu)
+    bpy.context.collection.objects.link(probe)
+    bpy.context.view_layer.update()
+    cu.size = min(wide / probe.dimensions.x, tall / probe.dimensions.y)
+    bpy.data.objects.remove(probe)
+    cu.resolution_u, cu.offset = 10 if text.isdigit() else 4, fat
+    cu.bevel_depth, cu.bevel_resolution = 0.00035, 1
+    cu.extrude = (z1 - z0) / 2 - cu.bevel_depth
+    ob = bpy.data.objects.new("text", cu)
+    bpy.context.collection.objects.link(ob)
+    only(ob)
+    bpy.ops.object.convert(target="MESH")
+    ob = bpy.context.view_layer.objects.active
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bpy.data.objects.remove(ob)
+    lo, hi = [f(v.co.y for v in bm.verts) for f in (min, max)]
+    left, right = [f(v.co.x for v in bm.verts) for f in (min, max)]
+    back = min(v.co.z for v in bm.verts)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < back + 1e-5 for v in f.verts)], context="FACES")
+    for v in bm.verts:
+        x, y, z = v.co
+        # As read from in front of the door, which looks along -Z.
+        v.co = U(-(x - (left + right) / 2), y - (lo + hi) / 2, z + (z0 + z1) / 2)
+    return fronted(finish("part", bm, mat, 35))
+
+
+def doorplates():
+    """Cast brass plates for the doors: a rolled rim, a sunk black field, the number standing up out of it. Door at z 0, centred."""
+    for name, text in PLATES:
+        digits = text.isdigit()
+        hy = 0.047
+        hx = 0.090 if digits else 0.030 + 0.0235 * len(text)
+        r = 0.013
+        parts = [ring(hx, hy, r, [(0, 0), (0, 0.0030), (0.0006, 0.0040), (0.0018, 0.0047), (0.0032, 0.0047), (0.0044, 0.0040), (0.0052, 0.0022)], "plate_brass"),
+                 ring(hx, hy, r, [(0.0052, 0.0022), (0.0086, 0.0020)], "plate_field"),
+                 ring(hx, hy, r, [(0.0086, 0.0018), (0.0088, 0.0028), (0.0094, 0.0031), (0.0100, 0.0028), (0.0102, 0.0018)], "plate_brass"),
+                 ring(hx, hy, r, [(0.0102, 0.0020), (0.0125, 0.0020)], "plate_field", True),
+                 letters(text, 0.112 if digits else 0.0455 * len(text) - 0.009, 0.046 if digits else 0.040, 1.06 if digits else 1.16, 0.0016, 0.0046, "plate_brass", 0.0007 if digits else 0.0004)]
+        for s in (1, -1):
+            at = (s * (hx - 0.0185), 0, 0.0019)
+            head = lathe([(0.0046, 0), (0.0046, 0.0006), (0.0038, 0.0016), (0.0020, 0.0022), (0, 0.0023)], "plate_brass", at, 18, "z")
+            slot = box((0.0011, 0.0110, 0.0020), (at[0], 0, at[2] + 0.0022), "plate_field", 0, rot=("z", 24 * s + hash_(name) * 60))
+            parts.append(cut(head, slot))
+        join("Plate_" + name, parts, 1.0)
+
+
+def hash_(s):
+    return (sum(ord(c) * (i + 3) for i, c in enumerate(s)) % 97) / 97.0
+
+
 def baked_objects():
     names = {m.m.name for m in ALL.values()}
     return [o for o in bpy.data.objects if o.type == "MESH" and any(s.material and s.material.name in names for s in o.material_slots)]
@@ -1544,7 +1642,7 @@ def bake(set_name, res):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.5 / res, shape_method="AABB" if set_name in ("fittings", "lift", "frontdoor") else "CONCAVE")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.5 / res, shape_method="AABB" if set_name in ("fittings", "lift", "frontdoor", "doorplates") else "CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # Bake from copies standing apart, so that a cup does not darken its saucer for ever.
@@ -1626,7 +1724,7 @@ def write(set_name):
 
 
 SETS = {"cold_cabinet": (cold_cabinet, 2048), "medicine": (medicine, 1024), "tableware": (tableware, 2048), "lamps": (lamps, 1024), "fittings": (fittings, 2048), "brassware": (brassware, 1024), "couch": (couch, 2048), "curtains": (curtains, 0), "bedding": (bedding, 0),
-        "frontdoor": (frontdoor, 2048), "lobby": (lobby, 2048), "lift": (lift, 2048)}
+        "frontdoor": (frontdoor, 2048), "lobby": (lobby, 2048), "lift": (lift, 2048), "doorplates": (doorplates, 2048)}
 
 
 def preview(set_name):

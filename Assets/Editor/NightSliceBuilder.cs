@@ -474,6 +474,15 @@ namespace CheckoutDay6.Editor
             Door("Door_Archive", 5f, 0f, Vector3.forward, DoorW, DoorLock.NeedsServiceKey, "档案室", -1);
         }
 
+        /// <summary>What a door says, and the cast plate that says it (Tools/PropArt/make_props.py).</summary>
+        private static readonly Dictionary<string, string> Plates = new Dictionary<string, string>
+        {
+            { "002", "002" }, { "005", "005" }, { "006", "006" }, { "008", "008" }, { "009", "009" },
+            { "员工宿舍", "Dorm" }, { "楼梯间", "Stairs" }, { "备餐间", "Pantry" }, { "布草间", "Linen" }, { "档案室", "Archive" },
+            { "餐厅", "Dining" }, { "疗程室", "Treatment" }, { "工具间", "Tools" }, { "配电室", "Power" }, { "储藏室", "Stores" },
+            { "前台", "Reception" }, { "办公室", "BackOffice" }, { "管家办公室", "Office" }
+        };
+
         private static DoorInteractable Door(string name, float x, float z, Vector3 wallDir, float width, DoorLock doorLock,
             string label, int plateSide, string sealedSpeaker = "", string sealedMessage = "", bool lightUnderDoor = false)
         {
@@ -515,28 +524,7 @@ namespace CheckoutDay6.Editor
             }
 
             // Number / name plate at eye level on the corridor side.
-            float pz = plateSide * (leafT * 0.5f + 0.004f);
-            SliceKit.Piece("Plate", pivot, new Vector3(width * 0.5f, 1.62f, pz), new Vector3(0.26f, 0.09f, 0.008f), _darkMetal);
-            var textGo = new GameObject("PlateText");
-            textGo.transform.SetParent(pivot, false);
-            textGo.transform.localPosition = new Vector3(width * 0.5f, 1.62f, plateSide * (leafT * 0.5f + 0.0095f));
-            textGo.transform.localRotation = Quaternion.Euler(0f, plateSide > 0 ? 180f : 0f, 0f);
-            var tm = textGo.AddComponent<TextMesh>();
-            tm.text = label;
-            tm.anchor = TextAnchor.MiddleCenter;
-            tm.alignment = TextAlignment.Center;
-            tm.fontSize = 64;
-            tm.characterSize = label.Length > 3 ? 0.0072f : 0.0092f;
-            tm.color = new Color(0.92f, 0.86f, 0.7f);
-            var textRenderer = textGo.GetComponent<MeshRenderer>();
-            if (textRenderer == null) textRenderer = textGo.AddComponent<MeshRenderer>();
-            textRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            // The default 3D-text material draws through walls; use the depth-tested one from the start.
-            textRenderer.sharedMaterial = _signMat;
-            var sign = textGo.AddComponent<WorldSignLabel>();
-            sign.ChineseLabel = label;
-            sign.SignFont = AssetDatabase.LoadAssetAtPath<Font>(FontDir + "/SourceHanSerifCN-Regular.otf");
-            sign.SignShaderTemplate = _signMat;
+            Made("doorplates", "Plate_" + Plates[label], pivot, new Vector3(width * 0.5f, 1.62f, plateSide * leafT * 0.5f), plateSide > 0 ? 0f : 180f, null, "Plate");
 
             if (lightUnderDoor)
             {

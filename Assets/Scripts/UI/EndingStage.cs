@@ -50,9 +50,9 @@ namespace CheckoutDay6
             public float BedVolume = 0.5f;
             /// <summary>Filmed in the building itself, dressed as on the fifth morning.</summary>
             public bool InHouse;
-            /// <summary>In the building: a door that is somebody else's this time, and what its plate says.</summary>
+            /// <summary>In the building: a door that is somebody else's this time, and the plate it has then.</summary>
             public DoorInteractable Door;
-            public string Plate = "";
+            public Mesh Plate;
             /// <summary>Whoever is filming is on foot.</summary>
             public bool Walking;
         }
@@ -227,11 +227,8 @@ namespace CheckoutDay6
             foreach (var d in DoorInteractable.All) d.SetOpenNow(false);
             if (cut.Door == null) return;
             cut.Door.Frozen = true;
-            foreach (var label in cut.Door.GetComponentsInChildren<WorldSignLabel>())
-            {
-                label.ChineseLabel = cut.Plate;
-                label.Refresh();
-            }
+            foreach (var part in cut.Door.GetComponentsInChildren<MeshFilter>())
+                if (part.name == "Plate" && cut.Plate != null) part.sharedMesh = cut.Plate;
         }
     }
 }

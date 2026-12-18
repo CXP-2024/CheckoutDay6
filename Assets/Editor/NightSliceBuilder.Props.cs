@@ -150,6 +150,14 @@ namespace CheckoutDay6.Editor
         private static GameObject Made(string set, string mesh, Transform parent, Vector3 localPos, float yaw = 0f, Material mat = null, string name = null)
             => Made(set, mesh, parent, localPos, Quaternion.Euler(0f, yaw, 0f), mat, name);
 
+        /// <summary>Only the shape, for something that changes into it later.</summary>
+        private static Mesh MadeMesh(string set, string mesh)
+        {
+            foreach (var f in MadeSets[set].GetComponentsInChildren<MeshFilter>(true)) if (f.name == mesh) return f.sharedMesh;
+            Debug.LogError($"[NightSlice] MISSING mesh {set}/{mesh}");
+            return null;
+        }
+
         private static GameObject NoShadow(GameObject go)
         {
             foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
