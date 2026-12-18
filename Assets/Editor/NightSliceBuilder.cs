@@ -129,6 +129,7 @@ namespace CheckoutDay6.Editor
             BuildMarkers();
             BuildPhaseViews();
             BuildSixthViews();
+            BuildOutsideViews();
 
             SliceKit.MarkStatic(_geo.gameObject);
             SliceKit.MarkStatic(_props.gameObject);
@@ -2394,6 +2395,9 @@ namespace CheckoutDay6.Editor
 
             // Three floors, the stairs between them, and the front step.
             var bounds = new Bounds(new Vector3(3.2f, 1.45f, 0.5f), new Vector3(22.4f, 10.1f, 23f));
+            // And the forecourt, out to the gate: whoever is after you comes out after you.
+            bounds.Encapsulate(new Vector3(-YardX - 0.5f, Yard, GateZ + 2f));
+            bounds.Encapsulate(new Vector3(YardX + 0.5f, Yard, GateZ + 2f));
             var sources = new List<NavMeshBuildSource>();
             UnityEngine.AI.NavMeshBuilder.CollectSources(bounds, 1, NavMeshCollectGeometry.PhysicsColliders, 0, NavIgnore, sources);
             var data = UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);

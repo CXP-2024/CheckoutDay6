@@ -98,7 +98,7 @@ namespace CheckoutDay6
         {
             if (resumed)
             {
-                G.Say("", S.TreatmentOpened ? "又是宿舍的天花板。疗程室的门，已经开了。" : "又是宿舍的天花板。外面有人在走，不止一个。", 4f, 1.5f);
+                G.Say("", (Placed ? "接着刚才的地方。" : "又是宿舍的天花板。") + (S.TreatmentOpened ? "疗程室的门，已经开了。" : "外面有人在走，不止一个。"), 4f, 1.5f);
                 return;
             }
             G.Say("广播", "各位员工，晚上好。今夜部分住客睡眠不安，如遇走动，请勿搭话。", 5f, G.IntroDuration);

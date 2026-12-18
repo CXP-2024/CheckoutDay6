@@ -575,6 +575,8 @@ namespace CheckoutDay6
             if (PlayerCamera != null) PlayerCamera.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
         }
 
+        public bool OnGround => _cc != null && _cc.isGrounded;
+
         /// <summary>Test hook: force the crouch state.</summary>
         public void SetCrouching(bool crouch) => IsCrouching = crouch;
     }

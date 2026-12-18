@@ -37,7 +37,9 @@ namespace CheckoutDay6.Editor
             var office = SliceKit.Textured("Wall_Office", "painted_plaster_wall", 2.4f, new Color(0.45f, 0.5f, 0.42f), 0.16f);
             _fLobby = new Finish { Wall = wallpaper, Wainscot = panel, WainscotH = 1.25f, Trim = _trimWood, Baseboard = true, Crown = true };
             _fOffice = new Finish { Wall = office, Wainscot = panel, WainscotH = 1.0f, Trim = _trimWood, Baseboard = true, Crown = true };
-            Finish N = _fNone, L = _fLobby, O = _fOffice, R = _fStair;
+            OutsideMaterials();
+            // F is what the weather sees.
+            Finish N = _fNone, L = _fLobby, O = _fOffice, R = _fStair, F = _fOut;
             var marble = SliceKit.Textured("Floor_Marble", "marble_tiles", 2.4f, new Color(0.62f, 0.6f, 0.55f), 0.62f);
             var carpet = SliceKit.Textured("Floor_HallCarpet", "dirty_carpet", 2.0f, new Color(0.36f, 0.42f, 0.36f), 0.06f);
             var parquet = SliceKit.Textured("Floor_Office", "herringbone_parquet", 1.6f, new Color(0.55f, 0.42f, 0.33f), 0.45f);
@@ -54,11 +56,11 @@ namespace CheckoutDay6.Editor
 
             _level = Above;
             _h = HallH;
-            Wall(-7.2f, -5.2f, -7.2f, 10.2f, N, L, true, false, LiftAt(1.1f), WindowAt(4.0f), WindowAt(7.0f), WindowAt(10.6f), WindowAt(13.4f));
-            Wall(-7.2f, 10.2f, 7.2f, 10.2f, N, L, true, true, WindowAt(1.8f), WindowAt(4.2f), ArchAt(7.2f, 2.0f, 2.36f), WindowAt(10.2f), WindowAt(12.6f));
-            Wall(7.2f, -5.2f, 7.2f, -3f, L, N, true, false);
-            Wall(7.2f, -3f, 7.2f, 3.8f, O, N, false, false, WindowAt(3.6f));
-            Wall(7.2f, 3.8f, 7.2f, 10.2f, L, N, false, false);
+            Wall(-7.2f, -5.2f, -7.2f, 10.2f, F, L, true, false, LiftAt(1.1f), WindowAt(4.0f), WindowAt(7.0f), WindowAt(10.6f), WindowAt(13.4f));
+            Wall(-7.2f, 10.2f, 7.2f, 10.2f, F, L, true, true, WindowAt(1.8f), WindowAt(4.2f), ArchAt(7.2f, 2.0f, 2.36f), WindowAt(10.2f), WindowAt(12.6f));
+            Wall(7.2f, -5.2f, 7.2f, -3f, L, F, true, false);
+            Wall(7.2f, -3f, 7.2f, 3.8f, O, F, false, false, WindowAt(3.6f));
+            Wall(7.2f, 3.8f, 7.2f, 10.2f, L, F, false, false);
             Wall(-7.2f, -5.2f, -2.4f, -5.2f, L, N, false, false);
             Wall(-2.4f, -5.2f, 2.4f, -5.2f, L, R, false, false, ArchAt(2.4f, 2.6f, 2.4f));
             Wall(2.4f, -5.2f, 7.2f, -5.2f, L, N, false, false);
@@ -95,7 +97,7 @@ namespace CheckoutDay6.Editor
                     SliceKit.Piece("Jamb", a, new Vector3(s * (w * 0.5f + 0.02f), 1.2f, 0f), new Vector3(0.1f, 2.4f, T + 0.09f), _trimWood);
                 SliceKit.Piece("Head", a, new Vector3(0f, 2.42f, 0f), new Vector3(w + 0.14f, 0.12f, T + 0.09f), _trimWood);
             }
-            BuildPorch();
+            BuildOutside();
         }
 
         // ------------------------------------------------------------------ stairs
@@ -411,24 +413,6 @@ namespace CheckoutDay6.Editor
             circuit.transform.SetParent(_dyn, false);
             circuit.LockLamp = lamp.gameObject;
             circuit.RepairSeconds = 24f;
-        }
-
-        /// <summary>As far as the light from the hall reaches: a step, a bit of drive, then fog.</summary>
-        private static void BuildPorch()
-        {
-            var gravel = SliceKit.Textured("Ground_Gravel", "concrete_wall_008", 1.1f, new Color(0.34f, 0.32f, 0.29f), 0.04f, 1.6f);
-            var outside = new GameObject("Outside").transform;
-            outside.SetParent(_geo, false);
-            Plain("Porch_Step", -2.2f, 2.2f, 10.3f, 11.9f, Above - 0.3f, Above - 0.005f, _stairStone, true, outside);
-            Plain("Ground_Drive", -7.2f, 7.2f, 10.3f, 60f, Above - 0.6f, Above - 0.14f, gravel, true, outside);
-            // A low wall either side: past it the hill drops away.
-            foreach (float s in new[] { -1f, 1f })
-            {
-                Plain("DriveWall", s * 5.4f - 0.2f, s * 5.4f + 0.2f, 12.4f, 60f, Above - 0.2f, Above + 0.62f, _concrete, true, outside);
-                Plain("DriveCoping", s * 5.4f - 0.26f, s * 5.4f + 0.26f, 12.35f, 60f, Above + 0.62f, Above + 0.7f, _stairStone, false, outside);
-            }
-            foreach (float s in new[] { -1f, 1f }) Round("PorchPost", outside, new Vector3(s * 1.9f, Above + 1.3f, 11.7f), 0.16f, 2.9f, _iron);
-            Plain("PorchRoof", -2.3f, 2.3f, 10.3f, 12.1f, Above + 2.75f, Above + 2.9f, _cap, false, outside);
         }
 
         // ------------------------------------------------------------------ the hall, furnished

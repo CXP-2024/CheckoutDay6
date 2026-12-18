@@ -46,7 +46,7 @@ namespace CheckoutDay6
                 yield return PhaseShots("N5");
                 yield break;
             }
-            if (what == "six" || what == "last" || what == "ends" || what == "tea" || what == "shots6")
+            if (what == "six" || what == "last" || what == "ends" || what == "tea" || what == "save" || what == "shots6")
             {
                 yield return LaterOnly(what);
                 yield break;

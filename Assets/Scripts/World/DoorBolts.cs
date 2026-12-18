@@ -20,8 +20,13 @@ namespace CheckoutDay6
         private void Start()
         {
             var gm = GameManager.Instance;
-            if (gm != null && (gm.Story.BoltsDrawn || gm.Story.DoorForced)) Show(1f);
+            if (gm == null) return;
+            if (gm.Story.BoltsDrawn || gm.Story.DoorForced) Show(1f);
+            else if (gm.Story.FrontBolts > 0) Show(Broken(gm.Story.FrontBolts));
         }
+
+        /// <summary>So many of them forced back out of their keeps.</summary>
+        public float Broken(int count) => Rods.Length > 0 ? Mathf.Clamp01((float)count / Rods.Length) : 1f;
 
         /// <param name="drawn">0 = home, 1 = all of them out of the way.</param>
         public void Show(float drawn)

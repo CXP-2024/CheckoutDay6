@@ -31,11 +31,19 @@ namespace CheckoutDay6
         public override float Urgency => Mathf.Clamp01(1f - Left / 600f);
 
         private bool Out => S.BoltsDrawn || S.DoorForced;
-        private int _said;
-        private bool _wasDark, _swiped, _leverTried;
+        /// <summary>North of this one is off the premises.</summary>
+        public const float GateLine = 31.8f;
+        /// <summary>
+        /// The front door is held twice over: two bolts, which a bar breaks whether the current
+        /// is on or not, and two magnets, which let go for a card, for a dead circuit, or,
+        /// with the bolts gone, for somebody throwing their whole weight on the bar.
+        /// </summary>
+        private bool BoltsBroken => S.FrontBolts >= 2;
+        private int _said, _heaves;
+        private bool _wasDark, _swiped;
         private InspectorAI _nurse;
 
-        public override string Objective => Out ? "门开了，跑出去" : Dark ? "趁停电，用撬棍撬开正门" : S.HasMasterCard ? "去一楼正门刷卡" : "18:00 以前，从一楼正门出去";
+        public override string Objective => Out ? (P != null && P.transform.position.z > 10.4f ? "穿过前院，出院门" : "门开了，跑出去") : BoltsBroken ? "插销断了，只差磁锁" : Dark ? "趁停电，用撬棍撬开正门" : S.HasMasterCard ? "去一楼正门刷卡" : "18:00 以前，从一楼正门出去";
 
         private string Crowbar => S.HasCrowbar ? "撬棍在身上" : S.Tool == ToolAction.Stashed ? "撬棍藏在楼下的楼梯底下" : "撬棍在工具间，从配电室绕进去";
 
@@ -45,16 +53,24 @@ namespace CheckoutDay6
             {
                 var t = new List<ChapterTask>();
                 if (Out) { t.Add(ChapterTask.Tip("别停，别回头")); return t; }
+                if (BoltsBroken)
+                {
+                    t.Add(ChapterTask.Tip("两根插销都断了，门只剩磁铁吸着。做一个就行："));
+                    t.Add(new ChapterTask("拉闸：去楼下配电室，电一断门自己会开", false));
+                    t.Add(new ChapterTask("硬撬：在门口按 E，要两下，整层都听得见", false));
+                    return t;
+                }
                 if (Dark)
                 {
                     t.Add(ChapterTask.Tip(Crowbar));
+                    t.Add(ChapterTask.Tip(S.FrontBolts == 1 ? "磁锁松了：再撬断一根插销，门就开" : "磁锁松了：撬断两根插销，门就开"));
                     t.Add(ChapterTask.Tip("电一来，磁锁又会咬死"));
                     return t;
                 }
                 t.Add(ChapterTask.Tip(!S.FinaleLockdown || S.GateForced ? "上一楼：走楼梯，或者坐货梯" : "上一楼：坐货梯。楼梯铁门锁着，撬棍能撬"));
                 t.Add(ChapterTask.Tip("开正门有两个办法，做一个就行："));
                 t.Add(new ChapterTask(S.HasMasterCard ? "刷卡：读卡器在正门右手边" : S.HasOfficeKey || S.OfficeOpened ? "刷卡：总门禁卡在一楼管家办公室" : "刷卡：卡在一楼管家办公室，门得撬", false));
-                t.Add(new ChapterTask("撬门：先去配电室拉闸，再上来撬", false));
+                t.Add(new ChapterTask(S.FrontBolts == 1 ? "撬门：还有一根插销；磁锁靠配电室拉闸" : "撬门：两根插销用撬棍撬；磁锁靠配电室拉闸", false));
                 t.Add(ChapterTask.Tip(Crowbar));
                 return t;
             }
@@ -82,7 +98,7 @@ namespace CheckoutDay6
             Lock("Door_Gate", S.FinaleLockdown && !S.GateForced ? DoorLock.Sealed : DoorLock.None, "", "（铁门锁上了，缠着新链子。要么撬断，要么去坐货梯。）");
             Lock("Door_Office", S.OfficeOpened ? DoorLock.None : DoorLock.Sealed, "", "（锁着。里面的电话不响了。）");
             Lock("Door_OfficeBack", DoorLock.Sealed, "", "（插销在里面那一侧。）");
-            Lock("Door_Front", Out ? DoorLock.None : DoorLock.Sealed, "", "（两块磁铁咬得死死的，红灯亮着。要么刷卡，要么让它断电。）");
+            Lock("Door_Front", Out ? DoorLock.None : DoorLock.Sealed, "", "（两块磁铁咬得死死的，红灯亮着，上下还各插着一根插销。要么刷卡，要么撬棍加断电。）");
             GoodsLift.Instance?.StandAt(2);
 
             var grid = PowerGrid.Instance;
@@ -130,7 +146,7 @@ namespace CheckoutDay6
             S.Elapsed = Mathf.Min(S.Elapsed, Length / Pace - LeastLeft);
             _said = Gone > 25 * 60f ? 3 : Gone > AlarmAt ? 2 : Gone > 15 * 60f ? 1 : 0;
             if (S.AlarmOn) GameAudio.Instance?.SetAlarm(true);
-            G.Say("", "宿舍的天花板。还有时间，不多了。", 3.4f, 1.5f);
+            G.Say("", Placed ? "接着刚才的地方。还有时间，不多了。" : "宿舍的天花板。还有时间，不多了。", 3.4f, 1.5f);
         }
 
         // ------------------------------------------------------------------ the half hour
@@ -143,15 +159,20 @@ namespace CheckoutDay6
             if (Dark != _wasDark)
             {
                 _wasDark = Dark;
-                if (!Out) G.SayNow("", Dark ? "头顶上传来“咔”的一声，很远。正门的磁锁松了，插销还要靠撬棍。" : "来电了。正门那两块磁铁，又咬了回去。", 4f);
+                if (!Out)
+                {
+                    // Nothing is left to hold it: it does not wait for anybody.
+                    if (Dark && BoltsBroken) Spring();
+                    else G.SayNow("", Dark ? "头顶上传来“咔”的一声，很远。正门的磁锁松了，插销还要靠撬棍。" : "来电了。正门那两块磁铁，又咬了回去。", 4f);
+                }
                 G.ObjectiveChanged();
             }
             UpdateSpell(dt);
             if (S.GaveInhibitorToMsLin && !S.LinHelped) ListenForLin();
 
-            // Off the step and into the fog.
+            // Down the drive and out between the gate's piers.
             Vector3 p = P.transform.position;
-            if (Out && p.y > 2.4f && p.z > 11.1f) G.Finish(How());
+            if (Out && p.y > 2.2f && p.z > GateLine) G.Finish(How());
         }
 
         private Ending How() => !S.HasControlGroupFile || !S.HasSealNotice ? Ending.Fled : S.GaveInhibitorToMsLin ? Ending.Lucid : Ending.Exposed;
@@ -297,7 +318,8 @@ namespace CheckoutDay6
                     return door.Lock == DoorLock.Sealed ? InOffice ? "[E] 拔开插销" : "[E] 管家办公室的后门（插着）" : null;
                 case "Door_Front":
                     if (door.Lock != DoorLock.Sealed) return door.IsOpen ? "" : "[E] 推开正门";
-                    return Dark && S.HasCrowbar ? "[E] 用撬棍撬正门" : "[E] 正门（锁着）";
+                    if (!S.HasCrowbar) return "[E] 正门（锁着）";
+                    return BoltsBroken ? "[E] 用撬棍硬撬磁锁" : "[E] 用撬棍撬正门的插销";
             }
             return null;
         }
@@ -341,15 +363,16 @@ namespace CheckoutDay6
                     return true;
                 case "Door_Front":
                     if (!shut) return false;
-                    if (!Dark) return false;
                     if (!S.HasCrowbar)
                     {
+                        if (!Dark) return false;
                         GameAudio.Instance?.PlayRattle(door.transform.position);
                         Noise(door.transform.position, 4.5f);
                         G.SayNow("", "磁锁松了，插销还咬着。得有根撬棍。", 3f);
                         return true;
                     }
-                    PryAt(door, 22f, () => PryFront(door));
+                    if (BoltsBroken) PryAt(door, 30f, () => Heave(door));
+                    else PryAt(door, 22f, () => BreakBolt(door));
                     return true;
             }
             return false;
@@ -365,19 +388,54 @@ namespace CheckoutDay6
             G.Commit();
         }
 
-        private void PryFront(DoorInteractable door)
+        /// <summary>One bolt less. They stay broken whatever the current does afterwards.</summary>
+        private void BreakBolt(DoorInteractable door)
         {
-            if (!Dark) { G.SayNow("", "差一点。电来了，磁铁又咬了回去。", 2.8f); return; }
-            if (!_leverTried)
+            S.FrontBolts++;
+            var rods = Object.FindFirstObjectByType<DoorBolts>();
+            if (rods != null) rods.Show(rods.Broken(S.FrontBolts));
+            if (!BoltsBroken) G.SayNow("", "上面那根插销断了。还有一根。", 2.6f);
+            else if (Dark) { Force(door); return; }
+            else G.SayNow("", "两根插销都断了。门还被磁铁吸着，红灯亮着。要么去拉闸，要么硬撬。", 4.2f);
+            G.ObjectiveChanged();
+            G.Commit();
+        }
+
+        /// <summary>The magnets, with the current still in them: twice, with everything one has.</summary>
+        private void Heave(DoorInteractable door)
+        {
+            if (!Dark && ++_heaves < 2)
             {
-                _leverTried = true;
-                G.SayNow("", "上面那根插销断了。还有一根。", 2.6f);
+                GameAudio.Instance?.PlayRattle(door.transform.position);
+                G.SayNow("", "磁铁没有松，整扇门在门框里晃了一下。再来一次。", 3f);
                 return;
             }
+            Force(door);
+        }
+
+        private void Force(DoorInteractable door)
+        {
             S.DoorForced = true;
             PowerGrid.Instance?.KillLockLamp();
             PhaseDirector.Instance?.Refresh();
             GiveWay(door);
+            G.Commit();
+        }
+
+        /// <summary>The bolts were broken earlier, and now the current has gone: the door opens by itself.</summary>
+        private void Spring()
+        {
+            var door = Door("Door_Front");
+            if (door == null) return;
+            bool near = Mathf.Abs(P.transform.position.y - door.transform.position.y) < 1.8f && Vector3.Distance(P.transform.position, door.transform.position) < 14f;
+            S.DoorForced = true;
+            PowerGrid.Instance?.KillLockLamp();
+            PhaseDirector.Instance?.Refresh();
+            door.Lock = DoorLock.None;
+            door.Toggle(P.gameObject, false);
+            GameAudio.Instance?.PlayFrontDoor(door.transform.position);
+            G.SayNow("", near ? "磁铁一松，门自己弹开了。冷风灌了进来。" : "很远的地方，“咣”的一声。正门没有东西拉着了，自己弹开了。", 4f);
+            G.Commit();
         }
 
         private void GiveWay(DoorInteractable door)

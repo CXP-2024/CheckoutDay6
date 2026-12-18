@@ -57,7 +57,7 @@ namespace CheckoutDay6
             string kept = S.HasSealNotice ? "封楼通知还在口袋里。"
                 : S.HasServiceKey ? "档案室的钥匙还在口袋里。"
                 : "外面的脚步声还在。";
-            G.Say("", "你又回到了宿舍。" + kept, 4f, 1.5f);
+            G.Say("", (Placed ? "接着刚才的地方。" : "你又回到了宿舍。") + kept, 4f, 1.5f);
         }
 
         public override void NoteClosed(NoteInteractable note)

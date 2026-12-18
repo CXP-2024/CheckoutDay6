@@ -27,11 +27,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: ed99631df8dc9ec45898c46c09e8e6a0, type: 3}
-        m_Scale: {x: 0.9090909, y: 0.9090909}
+        m_Texture: {fileID: 2800000, guid: 20b3ff905e8d36e4f9785a591b0ab757, type: 3}
+        m_Scale: {x: 0.3846154, y: 0.3846154}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: 81f02f3f16783ac4abece0c8c9cd4514, type: 3}
+        m_Texture: {fileID: 2800000, guid: ea51aeba43feb3c479aa36b5236a701f, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -51,8 +51,8 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: ed99631df8dc9ec45898c46c09e8e6a0, type: 3}
-        m_Scale: {x: 0.9090909, y: 0.9090909}
+        m_Texture: {fileID: 2800000, guid: 20b3ff905e8d36e4f9785a591b0ab757, type: 3}
+        m_Scale: {x: 0.3846154, y: 0.3846154}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
         m_Texture: {fileID: 0}
@@ -89,7 +89,7 @@ Material:
     - _AlphaToMask: 0
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
-    - _BumpScale: 1.6
+    - _BumpScale: 1.3
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
     - _Cull: 2
@@ -107,7 +107,7 @@ Material:
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
-    - _Smoothness: 0.04
+    - _Smoothness: 0.07
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 1
@@ -117,8 +117,8 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.34, g: 0.32, b: 0.29, a: 1}
-    - _Color: {r: 0.33999997, g: 0.31999996, b: 0.28999996, a: 1}
+    - _BaseColor: {r: 0.6, g: 0.585, b: 0.55, a: 1}
+    - _Color: {r: 0.6, g: 0.585, b: 0.54999995, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []

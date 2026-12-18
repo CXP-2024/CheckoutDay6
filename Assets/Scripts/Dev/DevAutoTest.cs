@@ -856,8 +856,10 @@ namespace CheckoutDay6
             // That was one night after another, to one end. The rest of them:
             yield return PryFlow();
             yield return CrowbarWay();
+            yield return BoltsFirst();
             yield return OtherEndings();
             yield return OtherChoices();
+            yield return SaveFlow();
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

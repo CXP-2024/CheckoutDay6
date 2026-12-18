@@ -153,6 +153,9 @@ namespace CheckoutDay6
             Go(where);
         }
 
+        /// <summary>Dressing the scene: somewhere else, with nothing made of it.</summary>
+        public void PutAt(Vector3 where) => Warp(where);
+
         private void Warp(Vector3 where)
         {
             if (NavMesh.SamplePosition(where, out var hit, 1.5f, NavMesh.AllAreas)) where = hit.position;

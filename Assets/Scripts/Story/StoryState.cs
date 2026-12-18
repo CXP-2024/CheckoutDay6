@@ -90,6 +90,8 @@ namespace CheckoutDay6
 
         // ---- the last hour ----
         public bool HasMasterCard, OfficeOpened, GateForced, BoltsDrawn, DoorForced;
+        /// <summary>How many of the front door's two bolts the bar has broken. The magnets are another matter.</summary>
+        public int FrontBolts;
         public bool AlarmOn, LinHelped, UsedInhibitor, HadSpell;
         /// <summary>The state this phase opened with, as JSON: where a finished story is picked up again.</summary>
         public string Dusk = "";
@@ -100,6 +102,15 @@ namespace CheckoutDay6
         public int TimesSpotted, TimesShot, TimesHid;
 
         public List<string> Consumed = new List<string>();
+
+        // ---- where it was written down ----
+        /// <summary>Where the player stood when this was saved. Without it they wake in the dormitory.</summary>
+        public bool HasPlace;
+        public Vector3 Place;
+        public float PlaceYaw, PlacePitch;
+        public bool PlaceCrouched;
+        /// <summary>When it was saved, by the clock of whoever is playing: "12-18 14:05".</summary>
+        public string SavedOn = "";
 
         public StoryState Copy() => JsonUtility.FromJson<StoryState>(JsonUtility.ToJson(this));
 
@@ -126,6 +137,7 @@ namespace CheckoutDay6
             var s = Copy();
             s.Phase = phase;
             s.PhaseOpened = false;
+            s.HasPlace = false;
             s.Elapsed = 0f;
             s.TotalSpotted += s.TimesSpotted;
             s.TimesSpotted = s.TimesShot = s.TimesHid = 0;
@@ -172,6 +184,7 @@ namespace CheckoutDay6
         public static void Commit(StoryState state)
         {
             s_checkpoint = state.Copy();
+            s_checkpoint.SavedOn = DateTime.Now.ToString("MM-dd HH:mm");
             try
             {
                 string temp = FilePath + ".new";
@@ -185,6 +198,9 @@ namespace CheckoutDay6
 
         /// <summary>The checkpoint, ready to be played from; null when there is none.</summary>
         public static StoryState Restore() => s_checkpoint?.Copy();
+
+        /// <summary>The checkpoint itself, to be read and not changed: what the title screen says about it.</summary>
+        public static StoryState Peek => s_checkpoint;
 
         /// <summary>Picks up the save of an earlier run, unless this run already has its own.</summary>
         public static void LoadFromDisk()

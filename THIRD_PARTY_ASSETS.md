@@ -53,6 +53,14 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 - **客房层 · 档案**：`binder_notebook`、`clipboard`、`office_notepads`、`stationery_supplies`、`vintage_stapler`、`wooden_bookshelf_worn`、`Shelf_01`、`vintage_wooden_drawer_01`、`filmstrip_projector_8mm`
 - **门厅层**：`large_castle_door`、`large_iron_gate`、`CashRegister_01`、`vintage_telephone_wall_clock`、`mantel_clock_01`、`vintage_grandfather_clock_01`、`sofa_02`、`CoffeeTable_01`、`Chandelier_02`、`potted_plant_02`、`marble_bust_01`、`security_camera_01`、`Megaphone_01`、`vintage_radio_transceiver`、`Ottoman_01`、`hanging_picture_frame_02`、`fancy_picture_frame_02`、`pocket_watch`、`gate_latch_01`
 
+2026-12-18 补充 15 件楼外用的（共 149 件）：
+
+- **前院与院门**：`street_lamp_01`、`street_lamp_02`、`covered_car`、`painted_wooden_bench`、`tree_stump_01`、`rock_moss_set_01`
+- **下山路**：`modular_electricity_poles`、`concrete_road_barrier`、`mountainside`、`dead_tree_trunk_02`
+- **植物**：`fir_sapling`、`pine_sapling_small`、`shrub_03`、`shrub_04`、`fern_02`
+
+植物的叶片轮廓在素材里是单独一张 `*_alpha` 图。生成场景时把它并进颜色贴图的透明通道，另存到 `Assets/Art/Outside/<材质名>_cut.png`，叶片按这张图镂空。远处的树林是贴片：`Tools/PropArt/make_tree_cards.py` 用 Blender 把 `fir_sapling`、`pine_sapling_small` 一层层叠成十二米高的整树，渲染成 `Assets/Art/Outside/tree_*.png`，这三张图是由 CC0 素材渲染出来的衍生图，随仓库提交。
+
 每件的页面地址为 `https://polyhaven.com/a/<资产 ID>`。
 
 `small_plastic_torch`（作者 Abiyyu Panggalih）是玩家右手握的手电：构建时缩到 18 cm 长，并去掉了会穿过手指的腕绳（只删网格里那两块独立的绳子，机身未改）。原先的 `vintage_flashlight` 是带顶部提把的方盒提灯，握在手里不自然，现在只作为找不到新模型时的后备。
@@ -102,7 +110,9 @@ python Tools/ThirdPartyAssets/fetch_third_party.py
 
 2026-12-14 补充 16 套（共 28 套）：`marble_01`、`marble_tiles`、`long_white_tiles`、`floor_tiles_06`、`concrete_wall_008`、`brick_wall_001`、`metal_plate`、`rusty_metal_02`、`metal_grate_rusty`、`rough_linen`、`velour_velvet`、`fabric_pattern_07`、`old_linoleum_flooring_01`、`painted_plaster_wall`、`rough_pine_door`、`leather_red_02`。其中 `fabric_pattern_07` 和 `leather_red_02` 的颜色图有多个配色，取的是第一个（`col_1` / `coll1`）。
 
-同日下载 3 张窗外天空（2K HDR，约 11 MB），放在 `Assets/ThirdParty/PolyHavenSkies/`：`kloofendal_misty_morning_puresky`（清晨薄雾）、`kloofendal_overcast_puresky`（阴天）、`belfast_sunset_puresky`（黄昏）。
+2026-12-18 补充 12 套楼外用的（共 40 套）：`gravel_floor_02`（前院碎石）、`cobblestone_floor_08`（台阶前的铺石）、`road_damaged`（下山路）、`forrest_ground_01`、`brown_mud_leaves_01`（林地与墙根）、`worn_plaster_wall`（外墙）、`grey_plaster_03`（线脚与转角石）、`worn_mossy_plasterwall`（院墙）、`grey_roof_tiles_02`（屋面）、`red_brick_03`（烟囱）、`mossy_stone_wall`、`concrete_moss`（备用）。
+
+2026-12-14 下载 3 张窗外天空（2K HDR，约 11 MB），放在 `Assets/ThirdParty/PolyHavenSkies/`：`kloofendal_misty_morning_puresky`（清晨薄雾）、`kloofendal_overcast_puresky`（阴天）、`belfast_sunset_puresky`（黄昏）。
 
 材质由 `Assets/Editor/NightSliceBuilder.cs` 生成到 `Assets/Art/NightSlice/Materials/`，目前只用了颜色和法线两张图。
 

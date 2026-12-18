@@ -8,7 +8,7 @@ namespace CheckoutDay6
     /// <summary>
     /// The last part of the self-test: the sixth morning, the last half hour by both doors, the
     /// four endings, and the choices the straight way through leaves out. On its own:
-    ///   -ckStory six | last | ends | tea | shots6
+    ///   -ckStory six | last | ends | tea | save | shots6
     /// </summary>
     public partial class DevAutoTest
     {
@@ -26,12 +26,16 @@ namespace CheckoutDay6
                 case "last":
                     yield return CardWay();
                     yield return CrowbarWay();
+                    yield return BoltsFirst();
                     break;
                 case "ends":
                     yield return OtherEndings();
                     break;
                 case "tea":
                     yield return OtherChoices();
+                    break;
+                case "save":
+                    yield return SaveFlow();
                     break;
                 case "shots6":
                     yield return Jump(Past(StoryPhase.DaySix));
@@ -311,8 +315,22 @@ namespace CheckoutDay6
             yield return new WaitForSecondsRealtime(0.3f);
             if (film) yield return Shot("last_5_open");
             Check("the front door is open", front.IsOpen && front.Lock == DoorLock.None);
-            yield return WalkAlong(new Vector3(0f, 0f, 9.4f), new Vector3(0f, 0f, 10.9f), new Vector3(0f, 0f, 11.6f));
-            Check("and it can be walked through", _gm.InEnding, _player.transform.position.ToString("F2"));
+            yield return WalkAlong(new Vector3(0f, 0f, 9.4f), new Vector3(0f, 0f, 11.4f));
+            Check("through the door there is the porch, and it is not the end yet", !_gm.InEnding && _player.transform.position.z > 10.6f && _gm.ObjectiveText.Contains("院门"), _gm.ObjectiveText);
+            if (film) yield return Shot("last_6_porch");
+            yield return WalkAlong(new Vector3(0f, 0f, 14.2f), new Vector3(-3.4f, 0f, 19.4f), new Vector3(-3.4f, 0f, 24.2f));
+            Check("the steps go down to the drive", !_gm.InEnding && _player.transform.position.y < Hall - 0.4f && _player.transform.position.z > 23.5f, _player.transform.position.ToString("F2"));
+            if (film)
+            {
+                _player.SetLook(158f, -9f);
+                yield return new WaitForSecondsRealtime(0.3f);
+                yield return Shot("last_7_house");
+                _player.SetLook(8f, 0f);
+                yield return new WaitForSecondsRealtime(0.3f);
+                yield return Shot("last_8_gate");
+            }
+            yield return WalkAlong(new Vector3(-0.72f, 0f, 29.2f), new Vector3(-0.72f, 0f, 32.6f));
+            Check("and the gate is the way out", _gm.InEnding, _player.transform.position.ToString("F2"));
         }
 
         private IEnumerator CardWay()
@@ -400,9 +418,12 @@ namespace CheckoutDay6
             yield return Settle();
             Check("it is", s.GateForced && gate.IsOpen);
 
-            // ---- the front door, with the current on
+            // ---- the front door, with the current on: a bolt is a bolt
             yield return Aim(new Vector3(0f, Hall, 9.1f), front.LeverFacing(new Vector3(0f, Hall + 1f, 9f)).position);
-            Check("with the current on, a bar is no use", Prompt.Contains("锁着"), Prompt);
+            Check("with the current on, the bar still has the bolts to work on", Prompt.Contains("插销"), Prompt);
+            yield return Press();
+            yield return Settle(8f);
+            Check("one of the two breaks, and the door stays shut", s.FrontBolts == 1 && !s.DoorForced && !front.IsOpen, $"bolts {s.FrontBolts}");
 
             // ---- the breaker, not knowing which
             var breaker = StoryProp.Find("breaker");
@@ -435,19 +456,119 @@ namespace CheckoutDay6
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Shot("last_7_hall_dark");
             yield return Use("a card is no use now", StoryProp.Find("reader"), new Vector3(0f, 0f, -0.8f), "没有电");
-            for (int i = 0; i < 2; i++)
-            {
-                yield return Aim(new Vector3(0f, Hall, 9.1f), front.LeverFacing(new Vector3(0f, Hall + 1f, 9f)).position);
-                Check(i == 0 ? "but the bar is" : "there is a second bolt", Prompt.Contains("撬"), Prompt);
-                yield return Press();
-                yield return Film("pry_front_" + i, 3.0f, 8);
-                yield return Settle(8f);
-            }
+            Check("the dark does not open it while a bolt holds", !s.DoorForced && !front.IsOpen);
+            yield return Aim(new Vector3(0f, Hall, 9.1f), front.LeverFacing(new Vector3(0f, Hall + 1f, 9f)).position);
+            Check("but the bar is: there is the second bolt", Prompt.Contains("插销"), Prompt);
+            yield return Press();
+            yield return Film("pry_front_1", 3.0f, 8);
+            yield return Settle(8f);
             yield return Until(() => s.DoorForced, 4f);
-            Check("the front door gives", s.DoorForced && front.IsOpen);
+            Check("the front door gives", s.DoorForced && front.IsOpen && s.FrontBolts == 2);
             yield return WalkOut(true);
             EndingStage.Speed = 1.6f;
             yield return WatchEnding(Ending.Fled, "仓皇脱身");
+        }
+
+        /// <summary>The other order: the bolts first, with the current on, and then the magnets one way or the other.</summary>
+        private IEnumerator BoltsFirst()
+        {
+            StoryState Broken()
+            {
+                var past = Dusk(false, false, false);
+                past.HasCrowbar = past.KnowsFrontCircuit = true;
+                past.FrontBolts = 2;
+                return past;
+            }
+            yield return Begin(Broken());
+            var s = _gm.Story;
+            Quiet(true);
+            var front = DoorNamed("Door_Front");
+            Check("two broken bolts do not open a door the magnets hold", front.Lock == DoorLock.Sealed && !front.IsOpen && _gm.ObjectiveText.Contains("磁锁"), _gm.ObjectiveText);
+            yield return Aim(new Vector3(0f, Hall, 9.1f), front.LeverFacing(new Vector3(0f, Hall + 1f, 9f)).position);
+            Check("they can be forced", Prompt.Contains("硬撬"), Prompt);
+            yield return Press();
+            yield return Settle(8f);
+            Check("not at the first go", !s.DoorForced && !front.IsOpen);
+            yield return Aim(new Vector3(0f, Hall, 9.1f), front.LeverFacing(new Vector3(0f, Hall + 1f, 9f)).position);
+            yield return Press();
+            yield return Settle(8f);
+            yield return Until(() => s.DoorForced, 4f);
+            Check("at the second the door comes off them", s.DoorForced && front.IsOpen);
+
+            // ---- or the breaker, from two floors down
+            yield return Begin(Broken());
+            s = _gm.Story;
+            Quiet(true);
+            front = DoorNamed("Door_Front");
+            var breaker = StoryProp.Find("breaker");
+            yield return Do("or the breaker can be pulled", new Vector3(1.0f, Under, 1.7f), At(breaker) + Vector3.left * 0.1f, "第三个闸");
+            yield return Until(() => s.DoorForced, 6f);
+            yield return new WaitForSeconds(1.5f);
+            Check("and with nothing left to hold it the door opens by itself", PowerGrid.Instance.IsCut && s.DoorForced && front.IsOpen && front.Lock == DoorLock.None);
+            Check("which the slip knows", _gm.ObjectiveText.Contains("跑出去"), _gm.ObjectiveText);
+            PowerGrid.Instance.Restore();
+            yield return new WaitForSeconds(0.5f);
+            Check("the current coming back does not shut it again", front.IsOpen && front.Lock == DoorLock.None);
+        }
+
+        // ------------------------------------------------------------------ saving
+
+        /// <summary>Saved by hand in a corridor, the game closed, and opened again: the same corridor.</summary>
+        private IEnumerator SaveFlow()
+        {
+            yield return Begin(Past(StoryPhase.NightFive));
+            Quiet(true);
+            Vector3 spot = Mark("Mark_MeetLin") + new Vector3(0.4f, 0.02f, 0.3f);
+            const float yaw = 123f;
+            _player.TeleportTo(spot, Quaternion.Euler(0f, yaw, 0f));
+            _player.SetLook(yaw, 9f);
+            _player.SetCrouching(true);
+            yield return new WaitForSeconds(0.8f);
+            spot = _player.transform.position;
+            Check("in an empty corridor nothing stands in the way of saving", _gm.SaveRefusal.Length == 0, _gm.SaveRefusal);
+            _gm.SetPaused(true);
+            yield return new WaitForSecondsRealtime(0.9f);
+            yield return Shot("save_1_pause");
+            Check("saving from the pause page works", _gm.SaveHere());
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Shot("save_2_saved");
+            _gm.SetPaused(false);
+            var kept = StorySave.Peek;
+            Check("the save knows where, and when", kept != null && kept.HasPlace && Vector3.Distance(kept.Place, spot) < 0.2f && kept.PlaceCrouched && kept.SavedOn.Length > 0,
+                kept == null ? "nothing kept" : $"{kept.Place.ToString("F1")} {kept.SavedOn}");
+
+            // ---- the game is closed, and opened
+            _player.TeleportTo(Mark("Mark_DormSpawn"), Quaternion.identity);
+            StorySave.ForgetMemory();
+            StorySave.LoadFromDisk();
+            _gm.RestartNight(false);
+            yield return Arrive();
+            Quiet(true);
+            yield return new WaitForSecondsRealtime(0.6f);
+            Vector3 now = _player.transform.position;
+            Check("coming back, one stands where one saved, looking the same way", Vector3.Distance(Flat(now), Flat(spot)) < 0.4f && Mathf.Abs(now.y - spot.y) < 0.3f &&
+                Mathf.Abs(Mathf.DeltaAngle(_player.transform.eulerAngles.y, yaw)) < 2f && _player.IsCrouching, $"{now.ToString("F1")} yaw {_player.transform.eulerAngles.y:F0}");
+            Check("and nobody's round begins on top of it", Threats.NearestDistance(now) > 6f, $"{Threats.NearestDistance(now):F1} m");
+            yield return new WaitForSecondsRealtime(_gm.IntroDuration + 1.5f);
+            yield return Shot("save_3_back");
+
+            // ---- where there is no saving
+            var lift = GoodsLift.Instance;
+            _player.TeleportTo(lift.Floors[1].Cabin.position + Vector3.up * 0.05f, Quaternion.identity);
+            yield return new WaitForSeconds(0.4f);
+            Check("in the lift there is no saving, and the page says why", _gm.SaveRefusal.Contains("货梯") && !_gm.SaveHere(), _gm.SaveRefusal);
+            _gm.SetPaused(true);
+            yield return new WaitForSecondsRealtime(0.9f);
+            yield return Shot("save_4_refused");
+            _gm.SetPaused(false);
+            Check("the earlier save is still the one kept", StorySave.Peek.HasPlace && Vector3.Distance(StorySave.Peek.Place, spot) < 0.2f);
+
+            // ---- and the title screen
+            _gm.ReturnToTitle();
+            yield return Arrive();
+            yield return new WaitForSecondsRealtime(4.5f);
+            Check("the title offers to go on from it", _gm.AtTitle && _gm.CanContinue);
+            yield return Shot("save_5_title");
         }
 
         // ------------------------------------------------------------------ the other two

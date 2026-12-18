@@ -517,7 +517,9 @@ namespace CheckoutDay6.Editor
             }
             PhaseLook Dim(Color ambient) => new PhaseLook { Ambient = ambient, Fog = Color.black, FogDensity = 0.001f, Grade = _stageGrade, Outside = new Color(0.01f, 0.01f, 0.012f) };
 
-            // ---- 仓皇脱身: a kitchen table in town, a week on, and the same four lines at the bottom of the page
+            // ---- 仓皇脱身: the house behind, the road, then a kitchen table in town a week on, and the same four lines at the bottom of the page
+            cuts.Add(LookBack(root.transform, Ending.Fled, slam, wind, Say(1.6f, 3.6f, "你跑出了院门，两手空空。"), Say(6.2f, 4.2f, "身后，整栋楼的闸门，一排一排地往下落。")));
+            cuts.Add(DownTheRoad(root.transform, Ending.Fled, wind, Say(1.4f, 3.2f, "下山的路只有这一条。"), Say(5.2f, 3.4f, "雾里，没有人追上来。")));
             {
                 var at = new Vector3(200f, 0f, 0f);
                 var s = Set("End_Paper", at);
@@ -555,7 +557,8 @@ namespace CheckoutDay6.Editor
                 });
             }
 
-            // ---- 失控档案: the papers under a lamp that is not the house's
+            // ---- 失控档案: the house behind, the papers under a lamp that is not the house's, and what came up the road for them
+            cuts.Add(LookBack(root.transform, Ending.Exposed, slam, wind, Say(1.6f, 3.8f, "那两张纸贴在胸口，是温的。"), Say(6.2f, 4.2f, "身后，整栋楼的闸门，一排一排地往下落。")));
             GameObject news;
             EndingStage.Cut scandal;
             {
@@ -595,6 +598,8 @@ namespace CheckoutDay6.Editor
                     Lines = new[] { Say(2f, 4.4f, "天亮以前，你把那两张纸，放到了一张亮着灯的桌上。"), Say(7.6f, 4.8f, "八个编号。有人一个一个地念，有人一个一个地记。") }
                 });
 
+                cuts.Add(CarsAtTheGate(Set("End_Gate", Vector3.zero), siren, Say(1.6f, 4.2f, "警笛头一回响进了这道山谷。"), Say(6.4f, 3.4f, "雾还没有散。")));
+
                 news = Set("End_News", at + new Vector3(0f, 0f, 20f));
                 at = news.transform.position;
                 SliceKit.Prop("metal_office_desk", news.transform, at, 0f, 1f, false);
@@ -609,12 +614,13 @@ namespace CheckoutDay6.Editor
                 scandal = new EndingStage.Cut
                 {
                     Ending = Ending.Exposed, Set = news, Look = Dim(new Color(0.06f, 0.065f, 0.07f)), From = f, To = t, Fov = 42f, FovTo = 38f, Seconds = 12f, Bed = siren, BedVolume = 0.22f, Moves = none,
-                    Lines = new[] { Say(1.8f, 4.4f, "警笛头一回响进了这道山谷。雾还没有散。"), Say(6.8f, 4.2f, "楼里找到的人，比登记簿上的少。") }
+                    Lines = new[] { Say(1.8f, 4.2f, "报纸用了整整一版。"), Say(6.6f, 4.4f, "楼里找到的人，比登记簿上的少。") }
                 };
                 cuts.Add(scandal);
             }
 
-            // ---- 最后一次清醒: the side of the house that faces down the hill
+            // ---- 最后一次清醒: the house behind, then the side of it that faces down the hill
+            cuts.Add(LookBack(root.transform, Ending.Lucid, slam, wind, Say(1.6f, 3.6f, "你没有马上走。"), Say(6.2f, 4.2f, "身后，整栋楼的闸门，一排一排地往下落。")));
             cuts.Add(HouseFromTheRoad(Set("End_House", new Vector3(260f, 0f, 0f)), slam, wind));
             cuts.Add(new EndingStage.Cut
             {
@@ -622,7 +628,8 @@ namespace CheckoutDay6.Editor
                 Lines = new[] { Say(1.6f, 3.8f, "后来的事，报纸上都写了。"), Say(5.8f, 4f, "只有那只手，没有人写。") }
             });
 
-            // ---- 第六日入住: the corridor, seven in the morning, somebody new
+            // ---- 第六日入住: the gate in the morning, then the corridor at seven, and somebody new
+            cuts.Add(NextMorning(root.transform, Story("day_ambience.wav"), Say(1.6f, 3.2f, "第七日，清晨。"), Say(5.4f, 3f, "静养楼照常开门。")));
             {
                 var s = Set("End_Corridor", Vector3.zero);
                 var you = Figure("End_You", "Construction_Male_02", s.transform, new Vector3(1.92f, 0f, 6.62f), 184f, "m_idle_neutral_01", 0f);
@@ -666,11 +673,11 @@ namespace CheckoutDay6.Editor
                     },
                     Lines = new[]
                     {
-                        Say(1.6f, 3.4f, "第七日，清晨。"), Say(8f, 4f, "您好，客房服务。我是今天新来的。", "09 号"),
+                        Say(8f, 4f, "您好，客房服务。我是今天新来的。", "09 号"),
                         Say(15f, 3.4f, "……昨晚外面很吵吗？", "008？"), Say(18.6f, 2.6f, "没有。昨晚一切安好。", "09 号")
                     }
                 });
-                cuts[cuts.Count - 1].Lines[2].Who = "009";
+                cuts[cuts.Count - 1].Lines[1].Who = "009";
             }
             foreach (var c in cuts) if (c.Set != null) c.Set.SetActive(false);
             stage.Cuts = cuts.ToArray();
@@ -774,7 +781,8 @@ namespace CheckoutDay6.Editor
         {
             Transform s = set.transform;
             Vector3 o = s.position;
-            var render = new Finish { Wall = SliceKit.Textured("Facade", "plastered_wall_04", 3.2f, new Color(0.4f, 0.42f, 0.42f), 0.08f) };
+            // The same wall, stone and iron as the front has; this side only stands a storey deeper in the hill.
+            var render = _fOut;
             void Own()
             {
                 _geo.GetChild(_geo.childCount - 1).SetParent(s, true);
@@ -783,21 +791,44 @@ namespace CheckoutDay6.Editor
             const int hers = 2;
             const float storey = 3.2f;
             _h = storey;
+            const float attic = 0.45f, top = storey * 3f + attic, face = -T * 0.5f;
             for (int row = 0; row < 3; row++)
             {
                 _level = row * storey;
+                _h = row == 2 ? storey + attic : storey;
                 Wall(o.x - 10f, o.z, o.x + 10f, o.z, _fNone, render, false, false, at.Select(WindowAt).ToArray());
                 Own();
             }
             _level = 0f;
             _h = H;
-            SliceKit.Piece("Parapet", s, new Vector3(0f, storey * 3f + 0.5f, 0f), new Vector3(20f, 1.0f, 0.2f), render.Wall);
-            SliceKit.Piece("Coping", s, new Vector3(0f, storey * 3f + 1.03f, -0.05f), new Vector3(20.3f, 0.08f, 0.5f), _cap);
-            for (int row = 1; row < 3; row++) SliceKit.Piece("Course", s, new Vector3(0f, storey * row, -0.12f), new Vector3(20.1f, 0.16f, 0.08f), render.Wall);
-            foreach (float x in new[] { -10.06f, 10.06f }) SliceKit.Piece("Corner", s, new Vector3(x, storey * 1.5f, 3f), new Vector3(0.2f, storey * 3f + 2f, 6.2f), render.Wall);
-            Round("Downpipe", s, new Vector3(-3.5f, storey * 1.5f, -0.18f), 0.11f, storey * 3f, _iron);
-            var gravel = SliceKit.Textured("Ground_Gravel", "concrete_wall_008", 1.1f, new Color(0.34f, 0.32f, 0.29f), 0.04f, 1.6f);
-            SliceKit.Piece("Ground", s, new Vector3(0f, -0.3f, -12f), new Vector3(60f, 0.2f, 26f), gravel);
+            Vector3 south = Vector3.back;
+            var back = Quaternion.Euler(0f, 180f, 0f);
+            Moulding("PlinthRun", new Vector3(-10.2f, 0f, face), new Vector3(10.2f, 0f, face), south, s);
+            for (int row = 1; row < 3; row++) Moulding("BandRun", new Vector3(-10.2f, storey * row, face), new Vector3(10.2f, storey * row, face), south, s);
+            Moulding("CorniceRun", new Vector3(-10.2f, top - 0.5f, face), new Vector3(10.2f, top - 0.5f, face), south, s);
+            SliceKit.Piece("Soffit", s, new Vector3(0f, top + 0.045f, -0.3f), new Vector3(21.6f, 0.09f, 1.5f), _render);
+            SliceKit.Piece("Fascia", s, new Vector3(0f, top + 0.055f, -1.05f), new Vector3(21.64f, 0.17f, 0.065f), _darkMetal);
+            var tiles = SliceKit.Piece("Roof", s, new Vector3(0f, top + 0.09f + 1.16f, 0.96f), new Vector3(21.6f, 0.06f, 4.64f), _roofTiles);
+            tiles.transform.localRotation = Quaternion.Euler(-30f, 0f, 0f);
+            foreach (float x in new[] { -10.06f, 10.06f }) SliceKit.Piece("Corner", s, new Vector3(x, top * 0.5f, 3f), new Vector3(0.2f, top, 6.2f), render.Wall);
+            for (int row = 0; row < 3; row++)
+                foreach (float w in at)
+                    Made("facade", "WindowSurround", s, new Vector3(-10f + w, storey * row + SillH, face), back);
+            foreach (float x in new[] { -3.5f, 5.5f })
+                Made("facade", "Downpipe", s, new Vector3(x, 0.78f, face), back).transform.localScale = new Vector3(1f, 1.34f, 1f);
+            var floor = SliceKit.Textured("Ground_Forest", "forrest_ground_01", 3.4f, new Color(0.50f, 0.50f, 0.45f), 0.05f, 1.2f);
+            SliceKit.Piece("Ground", s, new Vector3(0f, -0.3f, -14f), new Vector3(70f, 0.6f, 30f), floor);
+            // The wood comes close on this side.
+            var grown = new System.Random(2);
+            float Any(float a, float b) => Mathf.Lerp(a, b, (float)grown.NextDouble());
+            for (int i = 0; i < 14; i++)
+            {
+                var fern = Plant("fern_02", s, o + new Vector3(Any(-9.5f, 9.5f), 0f, face - Any(0.3f, 2.6f)), Any(0f, 360f), Any(0.7f, 1.2f), "abcd"[grown.Next(4)].ToString());
+                NoShadow(fern);
+            }
+            foreach (float side in new[] { -1f, 1f })
+                for (int i = 0; i < 7; i++)
+                    TreeAt(s, o + new Vector3(side * Any(11.5f, 24f), -Any(0.2f, 1f), Any(-9f, 4f)), Any(10f, 16f), grown);
 
             // Dark behind every window but one.
             float wx = -10f + at[hers];
@@ -832,13 +863,12 @@ namespace CheckoutDay6.Editor
             for (int row = 0; row < 3; row++)
                 for (int i = 0; i < at.Length; i++)
                 {
-                    var blind = Child(s, "Blind", new Vector3(-10f + at[i], storey * row + SillH + 1.42f, -0.028f));
-                    var slab = Made("fittings", "Shutter", blind, Vector3.zero, 180f);
-                    slab.transform.localScale = new Vector3(WinW / 2.34f, (WinH + 0.02f) / 2.38f, 0.34f);
+                    var blind = Child(s, "Blind", new Vector3(-10f + at[i], storey * row + SillH + WinH + 0.01f + BlindDrop, face + 0.022f));
+                    Made("facade", "WindowBlind", blind, Vector3.zero, 180f);
                     bool last = row == 1 && i == hers;
                     moves.Add(new EndingStage.Move
                     {
-                        What = blind, By = new Vector3(0f, -1.42f, 0f), Drops = true, Seconds = last ? 0.9f : 0.42f,
+                        What = blind, By = new Vector3(0f, -BlindDrop, 0f), Drops = true, Seconds = last ? 0.9f : 0.42f,
                         At = last ? 14.6f : rowAt[row] + i * 0.14f,
                         Sound = last || i == 0 ? slam : null, Volume = last ? 0.9f : row == 1 ? 0.7f : 0.5f
                     });
@@ -850,7 +880,7 @@ namespace CheckoutDay6.Editor
                 From = Aim(s, "From", o + new Vector3(wx - 4.4f, 1.6f, -12.5f), o + new Vector3(wx + 0.4f, 4.9f, 0f)),
                 To = Aim(s, "To", o + new Vector3(wx - 1.2f, 2.9f, -7.2f), o + new Vector3(wx + 0.02f, 4.78f, 0f)),
                 Fov = 42f, FovTo = 21f, Seconds = 18f, MoveSeconds = 12f, Bed = wind, BedVolume = 0.4f, Moves = moves.ToArray(),
-                Lines = new[] { Say(2f, 3.8f, "身后，整栋楼的闸门，一排一排地往下落。"), Say(7.4f, 3.4f, "002。窗帘是拉开的。"), Say(11.2f, 3.2f, "她抬起手，像在送一个出远门的人。") }
+                Lines = new[] { Say(2f, 3.8f, "朝山谷的那一面，也在一排一排地黑下去。"), Say(7.4f, 3.4f, "002。窗帘是拉开的。"), Say(11.2f, 3.2f, "她抬起手，像在送一个出远门的人。") }
             };
         }
 
@@ -927,7 +957,9 @@ namespace CheckoutDay6.Editor
             {
                 var c = stage.Cuts[n];
                 foreach (var o in stage.Cuts) if (o.Set != null) o.Set.SetActive(o.Set == c.Set);
-                stage.HouseLights.SetActive(c.InHouse);
+                stage.HouseLights.SetActive(c.InHouse || c.Outside);
+                if (c.Outside && !c.InHouse) director.Show(new StoryState { Phase = StoryPhase.LastHour, StainWiped = true, Reckoned = true, LiftRepaired = true, FinaleLockdown = true });
+                if (c.Hide != null) foreach (var h in c.Hide) if (h != null) h.SetActive(false);
                 if (c.InHouse)
                 {
                     director.Show(new StoryState { Phase = StoryPhase.DayFive, StainWiped = true });

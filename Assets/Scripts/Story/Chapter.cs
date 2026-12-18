@@ -25,6 +25,8 @@ namespace CheckoutDay6
         protected StoryState S => G.Story;
         protected FirstPersonController P => G.Player;
         protected Talk T => Talk.Instance;
+        /// <summary>Taken up where it was saved, not from the bed.</summary>
+        protected bool Placed => S.HasPlace;
 
         public void Attach(GameManager gm) => G = gm;
 

@@ -55,6 +55,10 @@ namespace CheckoutDay6
             public Mesh Plate;
             /// <summary>Whoever is filming is on foot.</summary>
             public bool Walking;
+            /// <summary>Filmed before the house as it stands at that moment: its lamps as they are, nobody about.</summary>
+            public bool Outside;
+            /// <summary>What is not to be in this picture, nor in any after it.</summary>
+            public GameObject[] Hide;
         }
 
         public Cut[] Cuts;
@@ -146,8 +150,10 @@ namespace CheckoutDay6
         {
             foreach (var c in Cuts) if (c.Set != null && c.Set != cut.Set) c.Set.SetActive(false);
             if (cut.Set != null) cut.Set.SetActive(true);
-            if (HouseLights != null) HouseLights.SetActive(cut.InHouse);
+            if (HouseLights != null) HouseLights.SetActive(cut.InHouse || cut.Outside);
             if (cut.InHouse) Morning(cut);
+            if (cut.Outside) Empty();
+            if (cut.Hide != null) foreach (var h in cut.Hide) if (h != null) h.SetActive(false);
             var look = PhaseDirector.Instance;
             if (look != null) look.ApplyLook(cut.Look);
             PhaseDirector.Open(StageCamera, cut.Look);
@@ -217,6 +223,14 @@ namespace CheckoutDay6
             }
             TextAlpha = 0f;
             gm.SetBlackout(1f);
+        }
+
+        /// <summary>Nobody comes out after you while the house is looked back at.</summary>
+        private void Empty()
+        {
+            foreach (var a in FindObjectsByType<InfectedAI>(FindObjectsSortMode.None)) a.gameObject.SetActive(false);
+            foreach (var a in FindObjectsByType<InspectorAI>(FindObjectsSortMode.None)) a.gameObject.SetActive(false);
+            foreach (var npc in FindObjectsByType<Npc>(FindObjectsSortMode.None)) npc.gameObject.SetActive(false);
         }
 
         /// <summary>The corridor as it was on the fifth morning, lamps on, nobody in it.</summary>

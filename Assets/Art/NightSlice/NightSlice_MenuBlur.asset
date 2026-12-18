@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: NightSlice_MenuBlur
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: 7370640526263985103}
---- !u!114 &7370640526263985103
+  - {fileID: 1328188819403093372}
+--- !u!114 &1328188819403093372
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

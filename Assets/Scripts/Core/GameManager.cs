@@ -136,6 +136,7 @@ namespace CheckoutDay6
             if (Player == null) Player = FindFirstObjectByType<FirstPersonController>();
             if (Player != null) Player.Medkits = Story.Medkits;
             Chapter.Dress();
+            if (!AtTitle && _resumed) TakePlace();
 
             GameAudio.Instance?.SetAmbience(Chapter.IsNight);
             SetCursorLocked(!AtTitle);
@@ -288,7 +289,107 @@ namespace CheckoutDay6
             if (Player != null) Story.Medkits = Player.Medkits;
             Story.PhaseOpened = true;
             s_fromCheckpoint = true;
+            // Where they stand goes with it, unless standing there again would be no kindness.
+            if (PlaceRefusal.Length == 0) MarkPlace();
             StorySave.Commit(Story);
+            SavedAt = Time.unscaledTime;
+        }
+
+        // ------------------------------------------------------------------ saving
+
+        /// <summary>When the save was last written, in unscaled time; far in the past if never.</summary>
+        public float SavedAt { get; private set; } = -1000f;
+        /// <summary>The player asked for the last one themself (the pause page says so).</summary>
+        public float SavedByHandAt { get; private set; } = -1000f;
+
+        /// <summary>Why this spot cannot be come back to; empty when it can.</summary>
+        private string PlaceRefusal
+        {
+            get
+            {
+                if (Player == null || AtTitle || IsOver || IsDead) return "现在不行";
+                if (Player.IsHiding) return "先从藏身的地方出来";
+                if (Player.Scripted || !Player.OnGround) return "手上的事还没有做完";
+                var lift = GoodsLift.Instance;
+                if (lift != null && (lift.Busy || lift.PlayerIn >= 0)) return "先从货梯里出来";
+                if (Threats.AnyoneAlerted || Threats.MaxDetection > 0.25f) return "有人正盯着这边";
+                return "";
+            }
+        }
+
+        /// <summary>Why the player cannot save by hand just now; empty when they can.</summary>
+        public string SaveRefusal
+        {
+            get
+            {
+                string place = PlaceRefusal;
+                if (place.Length > 0) return place;
+                if (Talk.Active) return "话还没有说完";
+                if (IsReadingNote) return "先把手上的纸放下";
+                if (Player.Actions != null && Player.Actions.Carrying) return "手上还端着东西";
+                if (Player.Actions != null && Player.Actions.Busy) return "手上的事还没有做完";
+                return "";
+            }
+        }
+
+        /// <summary>Asked for from the pause page: everything so far, and this very spot.</summary>
+        public bool SaveHere()
+        {
+            if (SaveRefusal.Length > 0) return false;
+            Commit();
+            SavedByHandAt = Time.unscaledTime;
+            GameAudio.Instance?.PlayPaper();
+            return true;
+        }
+
+        private void MarkPlace()
+        {
+            Story.HasPlace = true;
+            Story.Place = Player.transform.position;
+            Story.PlaceYaw = Player.transform.eulerAngles.y;
+            Story.PlacePitch = Player.Pitch;
+            Story.PlaceCrouched = Player.IsCrouching;
+        }
+
+        /// <summary>
+        /// Back where the save was made. The house has gone back to its rounds meanwhile, so
+        /// anybody whose round begins on top of the player is started somewhere else on it.
+        /// </summary>
+        private void TakePlace()
+        {
+            if (Player == null || !Story.HasPlace) return;
+            Player.TeleportTo(Story.Place + Vector3.up * 0.02f, Quaternion.Euler(0f, Story.PlaceYaw, 0f));
+            Player.SetLook(Story.PlaceYaw, Story.PlacePitch);
+            Player.SetCrouching(Story.PlaceCrouched);
+            Vector3 p = Story.Place;
+            bool Near(Vector3 q, float within) => Mathf.Abs(q.y - p.y) < 2.2f && Vector3.Distance(q, p) < within;
+            foreach (var nurse in InspectorAI.All)
+            {
+                if (nurse == null || !nurse.isActiveAndEnabled || !Near(nurse.transform.position, 14f)) continue;
+                Transform far = Farthest(nurse.PatrolPoints, p);
+                if (far != null) nurse.PutAt(far.position, far.eulerAngles.y);
+            }
+            foreach (var guest in InfectedAI.All)
+            {
+                if (guest == null || !guest.isActiveAndEnabled || !Near(guest.transform.position, 9f)) continue;
+                Transform far = Farthest(guest.Haunts, p);
+                if (far != null) guest.PutAt(far.position);
+            }
+        }
+
+        private static Transform Farthest(Transform[] points, Vector3 from)
+        {
+            Transform best = null;
+            float most = 0f;
+            if (points == null) return null;
+            foreach (var t in points)
+            {
+                if (t == null) continue;
+                // Another floor counts for a good deal more than the same distance along a corridor.
+                float d = Vector3.Distance(t.position, from) + Mathf.Abs(t.position.y - from.y) * 4f;
+                if (d > most) { most = d; best = t; }
+            }
+            return best;
         }
 
         // ------------------------------------------------------------------ notes
@@ -486,7 +587,12 @@ namespace CheckoutDay6
             Reload();
         }
 
-        public void QuitGame() => GameExit.Quit();
+        /// <summary>Leaving by the pause page keeps what has been done, where that can be kept.</summary>
+        public void QuitGame()
+        {
+            if (!AtTitle && SaveRefusal.Length == 0) Commit();
+            GameExit.Quit();
+        }
 
         public static void SetCursorLocked(bool locked)
         {

@@ -194,6 +194,16 @@ def surfaces():
     Mat("baize", (0.030, 0.075, 0.045), (0.022, 0.058, 0.034), rough=0.95, grimy=0.4, scale=20, bump=0.8, bump_scale=260)
     Mat("ribbon", (0.30, 0.02, 0.02), rough=0.6, grimy=0.3, scale=30)
     Mat("speaker_cloth", (0.20, 0.155, 0.095), (0.15, 0.115, 0.07), rough=0.9, grime=(0.05, 0.035, 0.02), grimy=0.7, reach=0.02, scale=10, bump=1.0, bump_scale=320)
+    # Out of doors: painted cement render, the grey stone of steps and copings, and what thirty winters do to both.
+    Mat("render", (0.43, 0.42, 0.385), (0.33, 0.325, 0.29), rough=0.86, grime=(0.075, 0.068, 0.052), grimy=1.0, reach=0.22, scale=2.4, bump=0.55, bump_scale=70, rough_vary=0.08,
+        wear=(0.21, 0.20, 0.185), wear_amt=0.55, wear_rough=0.95, wear_metal=0.0, wear_r=0.012, speck=0.2)
+    Mat("granite", (0.275, 0.272, 0.262), (0.20, 0.198, 0.19), rough=0.66, grime=(0.06, 0.058, 0.044), grimy=0.95, reach=0.14, scale=6, bump=0.45, bump_scale=160, rough_vary=0.12,
+        wear=(0.40, 0.395, 0.38), wear_amt=0.55, wear_rough=0.5, wear_metal=0.0, wear_r=0.014, speck=0.55)
+    Mat("zinc", (0.20, 0.215, 0.215), (0.15, 0.16, 0.16), rough=0.5, metal=0.55, grime=(0.12, 0.07, 0.035), grimy=0.9, reach=0.05, scale=7, wear=(0.2, 0.1, 0.05), wear_amt=0.65, wear_rough=0.85, wear_metal=0.1, speck=0.4, bump=0.3)
+    Mat("soil", (0.050, 0.038, 0.026), (0.028, 0.022, 0.016), rough=0.96, grimy=0.3, scale=5, bump=1.0, bump_scale=38, rough_vary=0.04)
+    Mat("sign_white", (0.56, 0.54, 0.47), (0.46, 0.44, 0.36), rough=0.5, grime=(0.13, 0.10, 0.06), grimy=0.95, reach=0.05, scale=5, wear=(0.17, 0.11, 0.065), wear_amt=0.7, wear_rough=0.85, wear_metal=0.0, wear_r=0.004, speck=0.3, stretch=(1, 1, 5), bump=0.3)
+    Mat("sign_edge", (0.07, 0.035, 0.02), (0.045, 0.024, 0.014), rough=0.5, grimy=0.7, reach=0.02, wear=(0.22, 0.14, 0.08), wear_amt=0.7, wear_rough=0.8, wear_metal=0.0, wear_r=0.003, scale=12, stretch=(6, 6, 1))
+    Mat("sign_ink", (0.014, 0.013, 0.012), (0.03, 0.028, 0.025), rough=0.42, grimy=0.4, reach=0.01, wear=(0.42, 0.40, 0.34), wear_amt=0.45, wear_rough=0.7, wear_metal=0.0, wear_r=0.002, scale=20)
     Mat("wood", (0.17, 0.085, 0.04), (0.10, 0.05, 0.024), rough=0.45, grimy=0.6, reach=0.01, wear=(0.3, 0.18, 0.1), wear_amt=0.7, wear_rough=0.7, wear_metal=0.0, wear_r=0.002, scale=14, stretch=(6, 6, 1), bump=0.5)
 
 
@@ -1645,15 +1655,17 @@ def bake(set_name, res):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.5 / res, shape_method="AABB" if set_name in ("fittings", "lift", "frontdoor", "doorplates") else "CONCAVE")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.5 / res, shape_method="AABB" if set_name in ("fittings", "lift", "frontdoor", "doorplates", "porch", "facade", "yard") else "CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # Bake from copies standing apart, so that a cup does not darken its saucer for ever.
     copies = []
+    # Far enough apart for the widest of them: a flight of steps is not a cup.
+    gap = max(4.0, max(max(o.dimensions) for o in obs) * 1.6)
     for i, o in enumerate(obs):
         c = o.copy()
         c.data = o.data.copy()
-        c.location.x += i * 4.0
+        c.location.x += i * gap
         bpy.context.collection.objects.link(c)
         copies.append(c)
     for o in bpy.data.objects:
@@ -1726,8 +1738,272 @@ def write(set_name):
                              mesh_smooth_type="OFF", use_tspace=False, add_leaf_bones=False, bake_anim=False, path_mode="STRIP")
 
 
+# ------------------------------------------------------------------ out of doors
+
+def prism(profile, a, b, mat, along="x", smooth=30.0, name="part"):
+    """An outline run straight along X (given as (z, y) pairs) or along Z (given as (x, y) pairs)."""
+    bm = bmesh.new()
+    at = (lambda t, p: U(t, p[1], p[0])) if along == "x" else (lambda t, p: U(p[0], p[1], t))
+    lo = [bm.verts.new(at(a, p)) for p in profile]
+    hi = [bm.verts.new(at(b, p)) for p in profile]
+    n = len(profile)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    bm.faces.new(lo)
+    bm.faces.new(hi[::-1])
+    return finish(name, bm, mat, smooth)
+
+
+def shift(ob, by):
+    d = U(*by)
+    for v in ob.data.vertices:
+        v.co += d
+    return ob
+
+
+def ball(r, at, mat, seg=28):
+    n = 12
+    return lathe([(math.sin(math.pi * i / n) * r, -math.cos(math.pi * i / n) * r) for i in range(n + 1)], mat, at, seg)
+
+
+def square(steps, mat, at=(0, 0, 0), caps=(True, True), n=1, r=0.004):
+    """Squares (half side, height) one on another: a pier, its cap, or the corner of a moulding."""
+    return loft([(h, h, r, y) for h, y in steps], mat, "y", at, caps=caps, n=n, smooth=32)
+
+
+# What a cornice, a band and a plinth are in section: (how far out of the wall, how high), from the foot up.
+CORNICE = [(0.0, 0.0), (0.045, 0.0), (0.045, 0.055), (0.085, 0.095), (0.085, 0.185), (0.125, 0.205), (0.215, 0.235), (0.285, 0.290), (0.315, 0.300), (0.315, 0.395), (0.350, 0.412), (0.378, 0.452), (0.385, 0.500), (0.0, 0.500)]
+BAND = [(0.0, 0.0), (0.030, 0.0), (0.048, 0.030), (0.048, 0.150), (0.075, 0.172), (0.075, 0.232), (0.0, 0.250)]
+PLINTH = [(0.0, 0.0), (0.075, 0.0), (0.075, 0.640), (0.045, 0.700), (0.045, 0.730), (0.0, 0.750)]
+COPING = [(-0.235, 0.0), (0.235, 0.0), (0.235, 0.045), (0.215, 0.050), (0.215, 0.062), (0.0, 0.112), (-0.215, 0.062), (-0.215, 0.050), (-0.235, 0.045)]
+
+
+def blind(w, h, pitch, mat="green_paint"):
+    """A rolling steel blind let down: its head at y 0, hanging to -h, the street side towards +Z. It is seen from the room as well."""
+    n = int(round((h - 0.07) / pitch))
+    pitch = (h - 0.07) / n
+    prof = [(0.000, 0.0030), (0.12, 0.0105), (0.36, 0.0140), (0.64, 0.0140), (0.88, 0.0105), (0.95, 0.0030), (1.0, 0.0030)]
+    out = []
+    for street in (True, False):
+        bm = bmesh.new()
+        prev = None
+        for i in range(n):
+            for t, z in prof[:-1] if i < n - 1 else prof:
+                y = -(i + t) * pitch
+                cur = [bm.verts.new(U(x, y, z if street else z - 0.0016)) for x in (-w / 2, w / 2)]
+                if prev:
+                    bm.faces.new((prev[0], prev[1], cur[1], cur[0]))
+                prev = cur
+        slats = finish("slats", bm, mat, 34)
+        # An open sheet has no inside to tell its normals by.
+        if (sum(p.normal.y * p.area for p in slats.data.polygons) > 0) == street:
+            slats.data.flip_normals()
+        out.append(slats)
+    out.append(box((w, 0.07, 0.030), (0, -h + 0.035, 0.006), "steel", 0.006))
+    return out
+
+
+def porch():
+    """The way in from the drive: four steps between two cheeks, a roof on two piers, the door's stone surround."""
+    G = -0.60  # the drive, below the threshold
+    # ---- steps. Origin: the middle of the threshold on the wall's face. The landing is y 0; +Z is down the steps.
+    W, LAND, GO, RISE = 4.40, 2.00, 0.34, 0.15
+    s = [box((W, -G - 0.05, LAND), (0, (G - 0.05) / 2, LAND / 2), "granite", 0.006, 1),
+         box((W + 0.02, 0.055, LAND + 0.03), (0, -0.0275, LAND / 2 + 0.015), "granite", 0.014, 3)]
+    for k in range(1, 4):
+        top = -RISE * k
+        z0 = LAND + GO * (k - 1)
+        s.append(box((W, top - G - 0.05, GO), (0, (G + top - 0.05) / 2, z0 + GO / 2), "granite", 0.004, 1))
+        s.append(box((W + 0.02, 0.055, GO + 0.03), (0, top - 0.0275, z0 + GO / 2 + 0.015), "granite", 0.014, 3))
+    # A brass strip let into each nosing, worn through in the middle.
+    for k in range(0, 4):
+        s.append(box((W - 0.5, 0.004, 0.035), (0, -RISE * k + 0.001, LAND + GO * (k - 1) + GO - 0.045 if k else LAND - 0.045), "brass", 0.001, 1))
+    for d in (-1, 1):
+        x = d * (W / 2 + 0.17)
+        cheek = [(0.0, G), (3.16, G), (3.16, -0.14), (2.12, 0.36), (0.0, 0.36)]
+        s.append(prism([(z, y) for z, y in cheek], x - 0.15, x + 0.15, "render", smooth=20))
+        s.append(box((0.38, 0.06, 2.20), (x, 0.39, 1.08), "granite", 0.012, 2))
+        slope = math.degrees(math.atan2(0.50, 1.04))
+        s.append(box((0.38, 0.06, 1.20), (x, 0.39 - 0.25 + 0.012, 2.12 + 0.52), "granite", 0.012, 2, rot=("x", -slope)))
+        # The pedestal the cheek runs down into, with a stone ball on it.
+        s.append(square([(0.30, G), (0.30, G + 0.10), (0.27, G + 0.13), (0.27, 0.10), (0.30, 0.13), (0.33, 0.16), (0.33, 0.21), (0.29, 0.24), (0.10, 0.27), (0.085, 0.31)], "granite", (x, 0, 3.44), n=2, r=0.01))
+        s.append(ball(0.185, (x, 0.31 + 0.170, 3.44), "granite"))
+    join("PorchSteps", s, 1.0)
+
+    # ---- a pier. Origin: the middle of its foot.
+    def pier(deep):
+        k = deep / 0.46
+        loops = [(0.29, 0.00), (0.29, 0.26), (0.275, 0.285), (0.245, 0.30), (0.245, 0.33), (0.23, 0.345), (0.23, 2.52), (0.245, 2.535), (0.245, 2.585), (0.23, 2.60), (0.23, 2.66),
+                 (0.25, 2.69), (0.285, 2.73), (0.31, 2.74), (0.31, 2.82), (0.325, 2.835), (0.325, 2.90)]
+        body = loft([(h, h * k, 0.012, y) for h, y in loops], "render", "y", n=2, smooth=32)
+        parts = [body]
+        # A sunk field in each face that shows.
+        faces = [(0, 1), (0, -1), (1, 0), (-1, 0)] if deep > 0.4 else [(0, 1)]
+        for fx, fz in faces:
+            if fz:
+                parts.append(box((0.30, 1.86, 0.012), (0, 1.43, fz * (0.23 * k + 0.004)), "render", 0.005, 1))
+            else:
+                parts.append(box((0.012, 1.86, 0.30 * k), (fx * 0.234, 1.43, 0), "render", 0.005, 1))
+        return parts
+    join("PorchPier", pier(0.46), 1.0)
+    join("PorchPilaster", [shift(p, (0, 0, 0.115)) for p in pier(0.23)], 0.9)
+
+    # ---- the roof they carry. Origin: on the wall's face, at its underside.
+    HX, HZ = 2.34, 1.17
+    c = [loft([(HX, HZ, 0.01, 0.0), (HX, HZ, 0.01, 0.30), (HX + 0.02, HZ + 0.02, 0.01, 0.32), (HX + 0.02, HZ + 0.02, 0.01, 0.345), (HX + 0.05, HZ + 0.05, 0.012, 0.385), (HX + 0.05, HZ + 0.05, 0.012, 0.455),
+               (HX + 0.085, HZ + 0.085, 0.014, 0.475), (HX + 0.16, HZ + 0.16, 0.016, 0.50), (HX + 0.215, HZ + 0.215, 0.018, 0.545), (HX + 0.235, HZ + 0.235, 0.018, 0.555), (HX + 0.235, HZ + 0.235, 0.018, 0.645),
+               (HX + 0.27, HZ + 0.27, 0.02, 0.665), (HX + 0.29, HZ + 0.29, 0.02, 0.71), (HX + 0.29, HZ + 0.29, 0.02, 0.735), (HX + 0.05, HZ + 0.05, 0.02, 0.80), (HX - 0.5, HZ - 0.5, 0.02, 0.83)], "render", "y", (0, 0, HZ), n=2, smooth=28)]
+    # Blocks under the shelf, all the way round the three sides that show.
+    x = -HX - 0.02
+    while x < HX + 0.03:
+        c.append(box((0.07, 0.065, 0.055), (x, 0.42, HZ * 2 + 0.078), "render", 0.006, 1))
+        x += 0.142
+    z = 0.10
+    while z < HZ * 2 + 0.03:
+        for d in (-1, 1):
+            c.append(box((0.055, 0.065, 0.07), (d * (HX + 0.078), 0.42, z), "render", 0.006, 1))
+        z += 0.142
+    # The soffit: three bays between beams.
+    c.append(box((HX * 2 - 0.5, 0.012, HZ * 2 - 0.42), (0, 0.008, HZ + 0.02), "render", 0.004, 1))
+    for xb in (-0.78, 0.78):
+        c.append(box((0.14, 0.085, HZ * 2 - 0.30), (xb, -0.040, HZ + 0.02), "render", 0.012, 2))
+    # The name of the place, in metal letters on the front.
+    name = letters("谷口静养楼", 2.35, 0.20, 1.5, 0.0, 0.022, "brass", 0.004)
+    c.append(shift(name, (0, 0.152, HZ * 2 + 0.006)))
+    join("PorchCanopy", c, 0.85)
+
+    # ---- the door's surround. Origin: the middle of the threshold, on the wall's face. Opening 2.00 by 2.36.
+    d = []
+    for sx in (-1, 1):
+        x = sx * 1.235
+        d.append(loft([(0.185, 0.075, 0.008, 0.0), (0.185, 0.075, 0.008, 0.24), (0.165, 0.062, 0.008, 0.27), (0.165, 0.062, 0.008, 2.36), (0.185, 0.075, 0.008, 2.39), (0.185, 0.075, 0.008, 2.47)], "render", "y", (x, 0, 0.075), n=2, smooth=30))
+        d.append(box((0.19, 1.62, 0.012), (x, 1.33, 0.137 + 0.004), "render", 0.005, 1))
+    hood = [(0.0, 2.47), (0.15, 2.47), (0.15, 2.70), (0.175, 2.72), (0.175, 2.755), (0.235, 2.80), (0.265, 2.81), (0.265, 2.885), (0.29, 2.90), (0.29, 2.93), (0.0, 2.99)]
+    d.append(prism(hood, -1.46, 1.46, "render", smooth=25))
+    d.append(box((2.48, 0.012, 0.012), (0, 2.585, 0.150 + 0.004), "render", 0.004, 1))
+    # The lining of the opening itself, and a keystone.
+    for sx in (-1, 1):
+        d.append(box((0.05, 2.36, 0.16), (sx * 1.025, 1.18, 0.06), "render", 0.008, 1))
+    d.append(box((2.10, 0.11, 0.16), (0, 2.415, 0.06), "render", 0.008, 1))
+    d.append(loft([(0.075, 0.09, 0.006, 2.42), (0.115, 0.115, 0.006, 2.78)], "render", "y", (0, 0, 0.10), n=1, smooth=20))
+    join("DoorSurround", d, 1.0)
+
+
+def facade():
+    """What the walls of the house are dressed with, by the piece: window surrounds and their steel blinds, cornice, band, plinth, rainwater pipe."""
+    # ---- a window. Origin: the middle of its sill line on the wall's face. Opening 1.10 by 1.35.
+    w = []
+    sill = [(0.0, -0.105), (0.115, -0.105), (0.115, -0.085), (0.135, -0.085), (0.135, -0.105), (0.175, -0.105), (0.175, -0.035), (0.150, 0.000), (0.0, 0.022)]
+    w.append(prism(sill, -0.74, 0.74, "render", smooth=25))
+    for sx in (-1, 1):
+        w.append(loft([(0.070, 0.036, 0.006, 0.0), (0.070, 0.036, 0.006, 1.35)], "render", "y", (sx * 0.665, 0, 0.036), caps=(False, False), n=1, smooth=20))
+        w.append(box((0.035, 1.35, 0.045), (sx * 0.5725, 0.675, 0.0225), "green_paint", 0.004, 1))
+    # The steel box the blind is rolled up in, and the stone label over it.
+    w.append(box((1.36, 0.215, 0.165), (0, 1.4575, 0.0825), "green_paint", 0.010, 2))
+    for sx in (-1, 1):
+        w.append(box((0.018, 0.235, 0.180), (sx * 0.689, 1.4575, 0.086), "green_paint", 0.004, 1))
+        for y in (1.39, 1.525):
+            w.append(screw((sx * 0.55, y, 0.165), "z", 0.008, "iron"))
+    w.append(screw((0, 1.39, 0.165), "z", 0.008, "iron"))
+    w.append(screw((0, 1.525, 0.165), "z", 0.008, "iron"))
+    label = [(0.0, 1.565), (0.19, 1.565), (0.19, 1.600), (0.225, 1.630), (0.225, 1.672), (0.0, 1.715)]
+    w.append(prism(label, -0.81, 0.81, "render", smooth=25))
+    for sx in (-1, 1):
+        w.append(box((0.10, 0.20, 0.20), (sx * 0.76, 1.47, 0.095), "render", 0.012, 2))
+    join("WindowSurround", w, 1.0)
+    join("WindowBlind", blind(1.10, 1.37, 0.066), 0.9)
+
+    # ---- mouldings, 1.2 m at a time, and the corner each turns on. Origin: on the wall's face, at the moulding's foot.
+    def run(name, section, extra=None, density=1.0):
+        parts = [prism(section, -0.6, 0.6, "render", smooth=28)] + (extra or [])
+        join(name + "Run", parts, density)
+        out = max(z for z, _ in section)
+        join(name + "Corner", [square([(max(z, 0.002), y) for z, y in section if z > 0 or y in (section[0][1], section[-1][1])], "render", n=1)], density)
+
+    dentils = [box((0.065, 0.075, 0.05), (-0.54 + i * 0.12, 0.142, 0.110), "render", 0.005, 1) for i in range(10)]
+    run("Cornice", CORNICE, dentils)
+    run("Band", BAND)
+    # Laid in two stones to the length: a joint in the middle, and half of one at either end.
+    base = prism(PLINTH, -0.6, 0.6, "granite", smooth=25)
+    for x in (-0.6, 0.0, 0.6):
+        base = cut(base, box((0.016, 0.66, 0.024), (x, 0.31, 0.075), "granite", 0), 0.0)
+    join("PlinthRun", [base], 0.9)
+    join("PlinthCorner", [square([(max(z, 0.002), y) for z, y in PLINTH], "granite", n=1)], 0.9)
+    join("CopingRun", [prism([(z, y) for z, y in COPING], -0.6, 0.6, "granite", smooth=25)], 0.9)
+
+    # ---- the rainwater pipe, eaves to ground. Origin: on the wall's face, at the level of the hall floor.
+    p = [tube([(0, 6.30, 0.095), (0, -0.42, 0.095), (0, -0.50, 0.115), (0, -0.55, 0.20)], 0.052, "zinc", 14, caps=True)]
+    p.append(loft([(0.07, 0.055, 0.01, 6.28), (0.15, 0.095, 0.012, 6.46), (0.15, 0.095, 0.012, 6.56), (0.165, 0.105, 0.012, 6.575), (0.165, 0.105, 0.012, 6.60)], "zinc", "y", (0, 0, 0.105), caps=(True, True), n=2, smooth=28))
+    for y in (-0.30, 1.30, 2.90, 4.50, 6.05):
+        p.append(tube([(math.sin(a) * 0.058, y, 0.095 + math.cos(a) * 0.058) for a in [TAU * i / 16 for i in range(16)]], 0.007, "zinc", 6, closed=True))
+        p.append(box((0.20, 0.035, 0.008), (0, y, 0.004), "iron", 0.002, 1))
+        for sx in (-1, 1):
+            p.append(box((0.008, 0.035, 0.095), (sx * 0.058, y, 0.048), "iron", 0.002, 1))
+            p.append(screw((sx * 0.085, y, 0.008), "z", 0.007, "iron"))
+    join("Downpipe", p, 0.8)
+
+
+def yard():
+    """What stands in front of the house: the gate's piers, the wall and its railings, the round bed and the pole in it, the board with the name on."""
+    # ---- a gate pier. Origin: the middle of its foot.
+    g = [square([(0.44, 0.0), (0.44, 0.30), (0.41, 0.335), (0.375, 0.36)], "granite", n=2, r=0.012)]
+    y = 0.36
+    for i in range(6):
+        g.append(square([(0.362, y + 0.012), (0.372, y + 0.030), (0.372, y + 0.372), (0.362, y + 0.390)], "render", n=2, r=0.012))
+        g.append(square([(0.350, y), (0.350, y + 0.402)], "render", caps=(False, False), n=1))
+        y += 0.402
+    g.append(square([(0.36, y), (0.36, y + 0.05), (0.40, y + 0.09), (0.455, y + 0.12), (0.48, y + 0.13), (0.48, y + 0.21), (0.50, y + 0.225), (0.50, y + 0.26), (0.34, y + 0.34), (0.11, y + 0.43), (0.095, y + 0.50)], "granite", n=2, r=0.012))
+    g.append(ball(0.20, (0, y + 0.50 + 0.185, 0), "granite"))
+    join("GatePier", g, 1.0)
+
+    # ---- the wall, 2.4 m at a time: low and rendered, iron above. Origin: the middle of its foot. And the post between lengths.
+    L = 2.40
+    wl = [box((L, 0.80, 0.34), (0, 0.40, 0), "render", 0.006, 1), prism([(z, y + 0.14) for z, y in [(-0.20, 0.0), (0.20, 0.0), (0.20, 0.03), (0.17, 0.06), (-0.17, 0.06), (-0.20, 0.03)]], -L / 2, L / 2, "granite", smooth=25),
+          shift(prism([(z, y) for z, y in COPING], -L / 2, L / 2, "granite", smooth=25), (0, 0.80, 0))]
+    for yb in (0.99, 1.92):
+        wl.append(box((L, 0.045, 0.014), (0, yb, 0), "iron", 0.003, 1))
+    n = 17
+    for i in range(n):
+        x = -L / 2 + (i + 0.5) * L / n
+        tall = 2.16 if i % 2 == 0 else 2.06
+        wl.append(tube([(x, 0.89, 0), (x, tall, 0)], 0.0095, "iron", 6, caps=False))
+        wl.append(lathe([(0.0095, 0.0), (0.021, 0.022), (0.016, 0.060), (0.0, 0.135)], "iron", (x, tall, 0), 8))
+    join("WallRun", wl, 0.9)
+    join("WallPost", [square([(0.28, 0.0), (0.28, 0.20), (0.255, 0.23), (0.255, 2.05), (0.28, 2.08), (0.315, 2.10), (0.315, 2.17), (0.21, 2.25), (0.0, 2.33)], "render", n=2, r=0.012)], 0.8)
+
+    # ---- the round bed in the middle of the drive. Origin: its centre, on the ground.
+    R = 2.30
+    kerb = lathe([(R - 0.30, 0.0), (R - 0.30, 0.34), (R - 0.285, 0.375), (R - 0.25, 0.395), (R - 0.05, 0.395), (R - 0.015, 0.375), (R, 0.34), (R, 0.06), (R + 0.03, 0.03), (R + 0.03, 0.0)], "granite", seg=72, smooth=30)
+    soil = lathe([(0, 0.335), (R - 0.80, 0.33), (R - 0.30, 0.30)], "soil", seg=48, smooth=60,
+                 wave=lambda a, h: 0.0)
+    join("Planter", [kerb, soil], 0.75)
+
+    # ---- the pole. Origin: its foot.
+    f = [square([(0.42, 0.0), (0.42, 0.16), (0.39, 0.19), (0.30, 0.20), (0.30, 0.38), (0.27, 0.41), (0.16, 0.44)], "granite", n=2, r=0.012),
+         lathe([(0.075, 0.42), (0.075, 0.52), (0.058, 0.56), (0.052, 0.60), (0.050, 3.0), (0.040, 6.6), (0.030, 8.60), (0.034, 8.62), (0.034, 8.66), (0.012, 8.69), (0.0, 8.69)], "zinc", seg=16),
+         ball(0.075, (0, 8.76, 0), "brass", 16),
+         box((0.012, 0.10, 0.05), (0.058, 1.30, 0), "iron", 0.003, 1),
+         tube([(0.066, 1.34, 0), (0.060, 4.0, 0), (0.050, 8.55, 0)], 0.004, "rubber", 5, caps=False)]
+    join("Flagpole", f, 0.7)
+
+    # ---- the board with the name on it, hung upright the way such boards are. Origin: the middle of its back.
+    BW, BH = 0.40, 2.16
+    b = [box((BW, BH, 0.030), (0, 0, 0.015), "sign_white", 0.004, 1)]
+    for sx in (-1, 1):
+        b.append(box((0.022, BH + 0.02, 0.040), (sx * (BW / 2 - 0.004), 0, 0.020), "sign_edge", 0.004, 1))
+    for sy in (-1, 1):
+        b.append(box((BW, 0.022, 0.040), (0, sy * (BH / 2 - 0.004), 0.020), "sign_edge", 0.004, 1))
+    for i, ch in enumerate("谷口静养楼"):
+        b.append(shift(letters(ch, 0.27, 0.30, 1.0, 0.0, 0.006, "sign_ink", 0.003), (0, 0.80 - i * 0.40, 0.031)))
+    for sx in (-1, 1):
+        b.append(tube(curve([(sx * 0.11, BH / 2 - 0.01, 0.0), (sx * 0.11, BH / 2 + 0.05, 0.004), (sx * 0.11, BH / 2 + 0.075, 0.022), (sx * 0.11, BH / 2 + 0.05, 0.040), (sx * 0.11, BH / 2 + 0.012, 0.036)], 5), 0.0055, "iron", 6))
+    join("SignBoard", b, 1.6)
+
+
 SETS = {"cold_cabinet": (cold_cabinet, 2048), "medicine": (medicine, 1024), "tableware": (tableware, 2048), "lamps": (lamps, 1024), "fittings": (fittings, 2048), "brassware": (brassware, 1024), "couch": (couch, 2048), "curtains": (curtains, 0), "bedding": (bedding, 0),
-        "frontdoor": (frontdoor, 2048), "lobby": (lobby, 2048), "lift": (lift, 2048), "doorplates": (doorplates, 2048)}
+        "frontdoor": (frontdoor, 2048), "lobby": (lobby, 2048), "lift": (lift, 2048), "doorplates": (doorplates, 2048),
+        "porch": (porch, 4096), "facade": (facade, 2048), "yard": (yard, 2048)}
 
 
 def preview(set_name):

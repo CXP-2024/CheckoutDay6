@@ -92,7 +92,8 @@ namespace CheckoutDay6
         private CanvasGroup _titleGroup, _titleFront, _chapterGroup, _pauseGroup, _deathGroup, _endGroup;
         private RectTransform _logo, _sheet;
         private Image _keyOnSheet;
-        private Text _chapA, _chapB, _chapC, _pauseWhere, _pauseClock, _shift;
+        private Text _chapA, _chapB, _chapC, _pauseWhere, _pauseClock, _shift, _pauseSaved, _savedNote;
+        private float _saveRefusedAt = -100f;
         private Image _endingShade;
         private float _shadeNow;
         private Text _endWhen, _endWhy, _endSheetHead, _endLast, _endLast2;
@@ -232,6 +233,11 @@ namespace CheckoutDay6
             _objective = Print(obj, "Text", Hand, 40, 0.04f, Bone, TextAnchor.UpperLeft, TopLeft, new Vector2(68f, -80f));
             Legible(_objective);
 
+            // Up in the other corner, for a moment, whenever the story is written down.
+            _savedNote = Print(play, "Saved", SerifLight, 17, 0.7f, Fade(Bone, 0f), TextAnchor.UpperRight, TopRight, new Vector2(-66f, -56f));
+            _savedNote.text = "已保存";
+            Legible(_savedNote);
+
             // The corner of the frame: shift, timecode, what is in the pockets.
             _cornerGroup = Group(play, "Corner");
             var corner = (RectTransform)_cornerGroup.transform;
@@ -340,6 +346,13 @@ namespace CheckoutDay6
 
             var when = Print(f, "When", Typewriter, 19, 0.24f, Fade(Bone, 0.5f), TextAnchor.LowerRight, new Vector2(1f, 0f), new Vector2(-62f, 40f));
             when.text = "23:40  //  NO.008";
+            // What "go on" goes on from.
+            var kept = StorySave.Peek;
+            if (kept != null)
+            {
+                var saved = Print(f, "Saved", SerifLight, 16, 0.6f, Fade(Bone, 0.46f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(64f, 78f));
+                saved.text = "存档　" + Chapter.For(kept.Phase).TitleLine.Replace(" ", "") + (kept.SavedOn.Length > 0 ? "　" + kept.SavedOn : "");
+            }
             var house = Print(f, "House", SerifLight, 15, 1.1f, Fade(Bone, 0.32f), TextAnchor.LowerLeft, Vector2.zero, new Vector2(64f, 44f));
             house.text = "静养楼　一九八四";
         }
@@ -353,7 +366,7 @@ namespace CheckoutDay6
             if (gm == null || !gm.CanContinue) return new[] { start, leave };
             return new[]
             {
-                Do("回到静养楼", "ENTER", false, () => GameManager.Instance.ContinueStory()),
+                Do("继续游戏", "ENTER", false, () => GameManager.Instance.ContinueStory()),
                 Do("从头开始", "", true, () => GameManager.Instance.BeginNight()),
                 leave
             };
@@ -385,13 +398,17 @@ namespace CheckoutDay6
             head.text = "暂停";
             Ghost(head, new Vector2(-4f, -3f), 0.5f);
 
-            _pauseMenu = MakeMenu(t, "Menu", TopLeft, new Vector2(166f, -560f), 96f, 60,
+            // Under the heading: when it was last written down, and whether it can be now.
+            _pauseSaved = Print(t, "Saved", SerifLight, 21, 0.5f, Fade(Bone, 0.62f), TextAnchor.UpperLeft, TopLeft, new Vector2(170f, -468f));
+
+            _pauseMenu = MakeMenu(t, "Menu", TopLeft, new Vector2(166f, -560f), 88f, 58,
                 Do("继续", "ESC", false, () => GameManager.Instance.SetPaused(false)),
-                Do("回到检查点", "R", true, () => GameManager.Instance.RestartNight(false)),
+                Do("保存进度", "", false, SaveFromPause),
+                Do("读取存档", "R", true, () => GameManager.Instance.RestartNight(false)),
                 Do("设置", "", false, () => SetSettings(true)),
                 Do("离开这栋楼", "Q", true, () => GameManager.Instance.QuitGame()));
 
-            _settingsMenu = MakeMenu(t, "Settings", TopLeft, new Vector2(166f, -560f), 96f, 60,
+            _settingsMenu = MakeMenu(t, "Settings", TopLeft, new Vector2(166f, -560f), 88f, 58,
                 Dial("视角", () => GameSettings.Look, v => GameSettings.Look = v),
                 Dial("音量", () => GameSettings.Volume, v => GameSettings.Volume = v),
                 Dial("颗粒", () => GameSettings.Grain, v => GameSettings.Grain = v),
@@ -431,7 +448,7 @@ namespace CheckoutDay6
             under.effectDistance = new Vector2(1.5f, -2.5f);
 
             var retry = MakeHint(t, "Retry", Vector2.zero, new Vector2(158f, 108f), false);
-            SetHint(retry, "R", "回到检查点");
+            SetHint(retry, "R", "读取存档");
             var back = MakeHint(t, "Back", Vector2.zero, new Vector2(470f, 108f), false);
             SetHint(back, "ESC", "回到标题");
         }
@@ -981,13 +998,30 @@ namespace CheckoutDay6
             return _settings ? _settingsMenu : _pauseMenu;
         }
 
+        private void SaveFromPause()
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && !gm.SaveHere()) _saveRefusedAt = Time.unscaledTime;
+        }
+
+        /// <summary>The line under "暂停": the last save, and what stands in the way of another.</summary>
+        private string SavedLine(GameManager gm, float now)
+        {
+            if (now - gm.SavedByHandAt < 4f) return "已保存。回来时，人还在这里。";
+            string refusal = gm.SaveRefusal;
+            if (now - _saveRefusedAt < 4f && refusal.Length > 0) return "现在存不了：" + refusal + "。";
+            var kept = StorySave.Peek;
+            string last = kept != null && kept.SavedOn.Length > 0 ? "上次保存　" + kept.SavedOn : "还没有存档";
+            return refusal.Length == 0 ? last + "　　离开时会再存一次" : last + "　　现在存不了：" + refusal;
+        }
+
         private void SetSettings(bool open)
         {
             _settings = open;
             var gm = GameManager.Instance;
             if (gm != null) gm.PauseSubpage = open;
             var menu = open ? _settingsMenu : _pauseMenu;
-            menu.Selected = open ? 0 : 2;
+            menu.Selected = open ? 0 : 3;
             menu.SelectedAt = Time.unscaledTime;
             _modalSince = Time.unscaledTime - 0.15f;
             if (!open) GameSettings.Save();
@@ -1257,6 +1291,7 @@ namespace CheckoutDay6
                 _pauseWhere.text = Where(gm);
                 _pauseClock.rectTransform.anchoredPosition = new Vector2(160f + Width(_pauseWhere) + 34f, -152f);
                 _pauseClock.text = Clock(gm.NightElapsed);
+                _pauseSaved.text = _settings ? "" : SavedLine(gm, now);
                 FillSlip(_pauseSlip, gm);
                 _pauseMenu.Group.alpha = Mathf.MoveTowards(_pauseMenu.Group.alpha, _settings ? 0f : 1f, dt * 8f);
                 _settingsMenu.Group.alpha = Mathf.MoveTowards(_settingsMenu.Group.alpha, _settings ? 1f : 0f, dt * 8f);
@@ -1343,6 +1378,10 @@ namespace CheckoutDay6
 
         private void UpdatePlay(GameManager gm, float dt, float now, bool modal)
         {
+            // In, held, and out again.
+            float saved = now - gm.SavedAt;
+            _savedNote.color = Fade(Bone, 0.6f * Mathf.Clamp01(saved / 0.3f) * Mathf.Clamp01((3.2f - saved) / 0.9f));
+
             // Dot and prompt.
             string prompt = Interactor != null ? Interactor.PrimaryPrompt : "";
             bool hasPrompt = !string.IsNullOrEmpty(prompt);
