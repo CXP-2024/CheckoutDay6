@@ -904,6 +904,7 @@ namespace CheckoutDay6.Editor
             Close("PD6_09_Staff", new Vector3(1.5f, y + 1.7f, 3.0f), new Vector3(2.87f, y + 1.72f, 2.75f));
             Close("PD6_10_LiftPanel", new Vector3(-7.95f, Below + 1.55f, -4.1f), new Vector3(-7.72f, Below + 1.25f, -3.26f));
             Close("PD6_11_LiftDial", new Vector3(-5.9f, Below + 1.9f, -4.0f), new Vector3(-7.1f, Below + 2.2f, -4.1f));
+            Close("PD6_16_LiftDialNear", new Vector3(-6.55f, 1.75f, -3.95f), new Vector3(-7.1f, 2.29f, -4.1f));
             Close("PD6_12_Fuse", new Vector3(-0.7f, Below + 1.3f, 1.8f), new Vector3(-0.5f, Below + 0.4f, 2.45f));
             Close("PD6_13_FuseBox", new Vector3(-5.7f, Below + 1.6f, -4.1f), new Vector3(-6.0f, Below + 1.3f, -5.0f));
             Close("PD6_14_Call", new Vector3(-6.5f, y + 1.45f, -3.6f), new Vector3(-7.08f, y + 1.2f, -3.25f));

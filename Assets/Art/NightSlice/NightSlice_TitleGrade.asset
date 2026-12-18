@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-218123402840121631
+--- !u!114 &-4879034242675221530
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -41,9 +41,9 @@ MonoBehaviour:
   m_Name: NightSlice_TitleGrade
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: -218123402840121631}
-  - {fileID: 3110529627600127147}
---- !u!114 &3110529627600127147
+  - {fileID: -4879034242675221530}
+  - {fileID: 705762357539376377}
+--- !u!114 &705762357539376377
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

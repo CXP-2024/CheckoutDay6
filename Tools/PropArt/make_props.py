@@ -1368,6 +1368,7 @@ def lobby():
         for v in h.data.vertices:
             x, y, t = -v.co.x, v.co.z, -v.co.y
             v.co = U(x, t, y)
+        h.data.flip_normals()  # standing it up mirrored it
         join(name, [h, lathe([(0.0095, z), (0.0095, z + 0.0016), (0, z + 0.0020)], "iron", seg=24, axis="z")], 1.6)
     join("HandSecond", [box((0.0016, 0.165, 0.0008), (0, 0.052, 0.0352), "red_bakelite", 0), lathe([(0.0060, 0.0345), (0.0060, 0.0365), (0, 0.0372)], "brass", seg=20, axis="z")], 1.6)
 
@@ -1433,6 +1434,7 @@ def lift():
     for v in plate.data.vertices:
         x, t, y = -v.co.x, v.co.z, -v.co.y
         v.co = U(x, y + cy, t)
+    plate.data.flip_normals()  # standing it up mirrored it: unflipped, its face is culled and its back fights the wall
     f.append(plate)
     f.append(tube([(x, y + cy, 0.014) for x, y in arc], 0.0045, "steel", 8))
     for i in range(3):
@@ -1444,6 +1446,7 @@ def lift():
     for v in n.data.vertices:
         x, t, y = -v.co.x, v.co.z, -v.co.y
         v.co = U(x, y, t + 0.019)
+    n.data.flip_normals()
     join("LiftNeedle", [n], 1.4)
 
     # The cabin, seen from inside. Door side is +Z at z 0; floor at y 0; runs back to z -1.62.
